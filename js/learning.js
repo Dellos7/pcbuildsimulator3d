@@ -5,6 +5,7 @@ export function learningHint(title) {
     [/RAM|memoria|módulo/, 'Compara la generación DDR, el número de módulos y la capacidad total con la placa y la CPU. ¿Cambiarías los módulos o la placa? Para doble canal, busca dos módulos iguales.'],
     [/pantalla|vídeo|puertos de la placa/, 'Sigue el recorrido: CPU con gráfica integrada → placa → cable → pantalla, o tarjeta gráfica → cable → pantalla. ¿Qué eslabón falta o qué conectores no coinciden?'],
     [/PCIe|ancho de banda/, 'Compara el tamaño del conector de la tarjeta con las ranuras libres. Una tarjeta pequeña puede entrar en una ranura mayor. Comprueba también las líneas eléctricas y las ranuras tapadas por la gráfica.'],
+    [/80 Plus|certificación/, 'Revisa la certificación de eficiencia en la ficha de la fuente. Una fuente 80 PLUS Bronze o Gold ofrece mejor rendimiento eléctrico y más protecciones que una genérica sin certificar.'],
     [/potencia|fuente|EPS|alimentación/, 'Separa dos preguntas: ¿hay vatios suficientes con margen? ¿hay conectores del tipo y cantidad necesarios? Una fuente potente puede carecer del enchufe que necesitas.'],
     [/alto|cabe|radiador|bahía|huecos/, 'Compara las medidas o el número de huecos, no sólo la marca. Cambia la pieza que excede el límite o busca una caja con espacio suficiente. ¿Qué alternativa conserva mejor tu presupuesto?'],
     [/SATA|M\.2/, 'Cada unidad necesita su conexión de datos; los discos SATA también necesitan alimentación. Cuenta puertos y conectores por separado antes de elegir otra placa o fuente.'],

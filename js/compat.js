@@ -336,6 +336,16 @@ export function checkBuild(build) {
         out.push(issue('ok', 'Potencia de la fuente suficiente',
           'Consumo estimado ' + power.total + ' W y la fuente entrega ' + psu.specs.watts + ' W.', [psu.name]));
       }
+      if (psu.specs.watts >= power.recommended * 2) {
+        out.push(issue('info', 'Fuente sobredimensionada para este equipo',
+          psu.name + ' entrega ' + psu.specs.watts + ' W, más del doble de los ' + power.recommended +
+          ' W recomendados. Funcionará sin problemas, pero encarece el equipo sin necesidad.', [psu.name]));
+      }
+    }
+    if (psu.specs.efficiency === 'Sin certificar') {
+      out.push(issue('warning', 'Fuente sin certificación 80 Plus',
+        psu.name + ' carece de certificación de eficiencia 80 Plus. Desperdicia más energía en forma de calor ' +
+        'y suele incorporar menos protecciones eléctricas que una fuente Bronze o Gold.', [psu.name]));
     }
     const p = psu.specs.power || {};
     if (gpu && gpu.specs.power) {
@@ -401,6 +411,17 @@ export function checkBuild(build) {
       out.push(issue('error', 'No hay bahías de 2,5" suficientes',
         'Has puesto ' + ssd25 + ' SSD de 2,5" y ' + box.name + ' tiene ' + box.specs.bays25 + ' anclaje(s).',
         [box.name]));
+    }
+  }
+  if (storages.length >= 2) {
+    const byId = new Map();
+    for (const s of storages) byId.set(s.id, (byId.get(s.id) || 0) + 1);
+    const paired = [...byId.entries()].filter(([, n]) => n >= 2).map(([id]) => BY_ID[id].name);
+    if (paired.length) {
+      out.push(issue('info', 'Unidades iguales aptas para RAID 1',
+        'Has montado dos o más unidades idénticas (' + paired.join(', ') + '), lo que permite configurar ' +
+        'un espejo RAID 1 en el sistema operativo o la BIOS para tolerar el fallo de un disco (recuerda que RAID 1 no sustituye a las copias de seguridad).',
+        paired));
     }
   }
 

@@ -49,5 +49,16 @@ test('Una unidad óptica necesita SATA aunque no haya otros discos', () => {
 });
 test('El catálogo y todas las combinaciones CPU/placa/RAM siguen evaluándose sin excepciones', () => {
   assert.equal(new Set(COMPONENTS.map(c => c.id)).size, COMPONENTS.length);
+  for (const mb of COMPONENTS.filter(c => c.cat === 'motherboard')) assert.equal(typeof mb.specs.lan, 'string');
   for (const cpu of COMPONENTS.filter(c => c.cat === 'cpu')) for (const mb of COMPONENTS.filter(c => c.cat === 'motherboard')) for (const ram of COMPONENTS.filter(c => c.cat === 'ram')) assert.doesNotThrow(() => checkBuild(build([cpu.id, mb.id, ram.id])));
+});
+test('Avisa de fuente sin certificar, detecta discos iguales para RAID 1 y valida perfiles de oficina y servidor', () => {
+  const uncertified = build(['case-q300l', 'mb-b760m-p', 'cpu-12100', 'ram-lpx8-3200', 'ram-lpx8-3200', 'ssd-sn580-500', 'psu-generic400', 'fan-p12', 'monitor-hdmi']);
+  assert.equal(has(uncertified, 'Fuente sin certificación 80 Plus', 'warning'), true);
+  const server = build(['case-purebase500', 'mb-b760m-p', 'cpu-14400', 'ram-lpx16-3200', 'ram-lpx16-3200', 'ssd-sn580-500', 'hdd-ironwolf-4t', 'hdd-ironwolf-4t', 'psu-pp12m-550', 'fan-p12', 'fan-p12', 'monitor-vga'], { source: 'motherboard', port: 'VGA' });
+  const srvRes = checkBuild(server);
+  assert.equal(srvRes.errors, 0); assert.equal(srvRes.warnings, 0);
+  assert.equal(has(server, 'Unidades iguales aptas para RAID 1', 'info'), true);
+  const oversized = build(['case-q300l', 'mb-b550m-pro', 'cpu-5600g', 'ram-lpx8-3200', 'ram-lpx8-3200', 'ssd-sn580-500', 'psu-a1000g', 'fan-p12', 'monitor-hdmi']);
+  assert.equal(has(oversized, 'Fuente sobredimensionada para este equipo', 'info'), true);
 });
