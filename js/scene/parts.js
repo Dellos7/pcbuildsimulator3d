@@ -78,6 +78,18 @@ export function computeLayout(caseComp, mbComp) {
   const slot0 = ioTopY - ioH - 0.95;           // centro de la primera ranura PCIe
   const slotY = i => slot0 - i * 2.03;
 
+  // Hueco del ventilador trasero: siempre a la derecha del panel de puertos
+  // de la placa base para que nunca se solapen los recortes de la chapa.
+  const ioRight = MB_PCB_X + 2.2 + 2.4;
+  const fanAvailW = (CASE_X0 + box.w - 0.7) - (ioRight + 0.6);
+  const fanR = Math.max(2.5, Math.min(5.6, fanAvailW / 2));
+  const fanX = ioRight + 0.6 + fanAvailW / 2;
+  const fanYMin = slot0 + 1.3 + fanR;
+  const fanYMax = box.h - 1.0 - fanR;
+  const fanY = fanYMin <= fanYMax
+    ? Math.max(fanYMin, Math.min(fanYMax, ioTopY - fanR - 0.3))
+    : (fanYMin + fanYMax) / 2;
+
   return {
     box,
     caseX0: CASE_X0,
@@ -87,6 +99,7 @@ export function computeLayout(caseComp, mbComp) {
     opticalY: psuTop ? box.h - 14.6 : box.h - 9.5,
     mb: { ...mb, topY: mbTopY, bottomY: mbTopY - mb.h, rearZ: MB_REAR_Z, pcbX: MB_PCB_X },
     io: { h: ioH, topY: ioTopY, centerY: ioTopY - ioH / 2 },
+    rearFan: { x: fanX, y: fanY, r: fanR },
     cpu: { x: MB_PCB_X, y: mbTopY - 7.4, z: MB_REAR_Z + 5.8 },
     // Memoria: cuatro ranuras por delante del zócalo, con el módulo hacia arriba.
     ramZ: i => MB_REAR_Z + 13.9 + i * 1.02,
@@ -364,28 +377,48 @@ const builders = {
       steel('#454b54', { alphaMap: M.meshAlpha(0.3) }), [], 0.3);
 
     // Trasera: hueco de puertos, ranuras de expansión y rejilla del ventilador.
+    // Todos los recortes se validan dentro de los límites de la chapa y sin
+    // solaparse entre sí para garantizar una triangulación limpia.
+    const ioHoleH = Math.min(L.io.h + 0.5, h - 1.2);
+    const ioHoleY = Math.max(ioHoleH / 2 + 0.6, Math.min(h - ioHoleH / 2 - 0.6, L.io.centerY));
+    const ioBottom = ioHoleY - ioHoleH / 2;
     const slots = [];
     for (let i = 0; i < L.slotCount; i++) {
-      slots.push({ x: MB_PCB_X + 6.3, y: L.slotY(i) - 0.35, w: 11.6, h: 1.85, round: 0.2 });
+      const sy = L.slotY(i) - 0.35;
+      if (sy - 0.925 > 0.5 && sy + 0.925 < ioBottom - 0.15) {
+        slots.push({ x: MB_PCB_X + 6.3, y: sy, w: 11.6, h: 1.85, round: 0.2 });
+      }
     }
-    panel(g, 'z', [cx, h / 2, t / 2], w, h, t, chassis(), [
-      { x: MB_PCB_X + 2.2, y: L.io.centerY, w: 4.8, h: L.io.h + 0.5, round: 0.3 },
-      { x: cx, y: h - 8.5, r: 6.3 },
+    const rearCutouts = [
+      { x: MB_PCB_X + 2.2, y: ioHoleY, w: 4.8, h: ioHoleH, round: 0.3 },
       ...slots
-    ]);
-    panel(g, 'z', [cx, h - 8.5, t + 0.06], 13, 13, 0.06,
-      steel('#454b54', { alphaMap: M.honeycombAlpha(0.32) }), [{ x: cx, y: h - 8.5, r: 0.8 }], 0.4);
-    for (let i = 0; i < L.slotCount; i++) {            // tapas ciegas de las ranuras
-      bx(g, MB_PCB_X + 0.5, L.slotY(i) - 1.25, 0.05, 11.6, 1.8, 0.12, steel('#6f7784'), { radius: 0.15 });
+    ];
+    const rf = L.rearFan;
+    const fanFits = rf.x - rf.r > MB_PCB_X + 4.7 && rf.x + rf.r < x1 - 0.4
+                 && rf.y - rf.r > (slots[0] ? slots[0].y + 1.05 : 0.6)
+                 && rf.y + rf.r < h - 0.5;
+    if (fanFits) rearCutouts.push({ x: rf.x, y: rf.y, r: rf.r });
+    panel(g, 'z', [cx, h / 2, t / 2], w, h, t, chassis(), rearCutouts);
+    if (fanFits) {
+      const grille = rf.r * 2.02;
+      panel(g, 'z', [rf.x, rf.y, t + 0.06], grille, grille, 0.06,
+        steel('#454b54', { alphaMap: M.honeycombAlpha(0.32) }), [{ x: rf.x, y: rf.y, r: 0.8 }], 0.4);
+    }
+    for (const sl of slots) {                         // tapas ciegas de las ranuras
+      bx(g, sl.x - sl.w / 2, sl.y - 0.9, 0.05, sl.w, 1.8, 0.12, steel('#6f7784'), { radius: 0.15 });
     }
 
     // Lateral de los cables + bandeja de la placa base con pasacables.
     panel(g, 'x', [x0 - t / 2, h / 2, d / 2], d, h, t, steel(shade(col, 0.55), { rep: 0.35 }));
-    panel(g, 'x', [-0.2, h / 2 + 1, d / 2], d - 3, h - 4, 0.2, chassis(), [
+    const trayCy = h / 2 + 1, trayW = d - 3, trayH = h - 4;
+    const trayCutouts = [
       { z: L.mb.rearZ + L.mb.d + 2.2, y: L.mb.topY - 6, w: 2.6, h: 14, round: 0.8 },
       { z: L.mb.rearZ + L.mb.d + 2.2, y: L.mb.bottomY - 3.5, w: 2.6, h: 6, round: 0.8 },
       { z: 6, y: L.mb.topY + 2.6, w: 9, h: 2.6, round: 0.8 }
-    ], 0.6);
+    ].filter(c => c.z - c.w / 2 > 2.2 && c.z + c.w / 2 < d - 2.2
+               && c.y - c.h / 2 > trayCy - trayH / 2 + 0.6
+               && c.y + c.h / 2 < trayCy + trayH / 2 - 0.6);
+    panel(g, 'x', [-0.2, trayCy, d / 2], trayW, trayH, 0.2, chassis(), trayCutouts, 0.6);
 
     // Frontal: marco con una gran ventana tapada por chapa perforada. Si la caja
     // tiene bahías de 5,25", la rejilla se interrumpe para dejar salir la unidad.
@@ -446,9 +479,10 @@ const builders = {
       screw(g, 'x', X + 0.02, sy, sz, 0.25);
     }
 
-    // Panel de puertos traseros.
-    bx(g, X, L.io.topY - L.io.h, rearZ - 0.75, 4.4, L.io.h, 0.75, plastic('#1b1f26'), { radius: 0.1 });
-    decal(g, '-z', X + 2.2, L.io.centerY, rearZ - 0.78, 4.4, L.io.h, M.rearIoTexture(s.wifi, s.videoPorts));
+    // Panel de puertos traseros (enrasado con la apertura trasera de la caja).
+    const ioDepth = rearZ - 0.18;
+    bx(g, X, L.io.topY - L.io.h, 0.18, 4.4, L.io.h, ioDepth, plastic('#1b1f26'), { radius: 0.1 });
+    decal(g, '-z', X + 2.2, L.io.centerY, 0.14, 4.4, L.io.h, M.rearIoTexture(s.wifi, s.videoPorts));
 
     // Zócalo del procesador: la diferencia entre AM4/AM5 y LGA se nota.
     bx(g, X, cy - 2.6, cz - 2.6, 0.45, 5.2, 5.2, plastic('#15181d'), { radius: 0.1 });
@@ -979,7 +1013,7 @@ const builders = {
               : { frame: '#23272d', blade: '#343941', hub: '#1b1e23' };
     const f = fanMesh(size, { ...col, rgb: c.specs.rgb, logo: brandOf(c) });
     if (i === 0) {                       // trasero (extracción)
-      f.position.set(L.caseCenterX, L.box.h - 8.5, 2.1);
+      f.position.set(L.rearFan.x, L.rearFan.y, 2.1);
     } else if (i <= 3) {                 // frontales (entrada)
       f.position.set(L.caseCenterX, 6 + (i - 1) * (size + 0.6), L.box.d - 2.6);
     } else {                             // superiores

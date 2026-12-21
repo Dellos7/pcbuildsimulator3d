@@ -287,16 +287,17 @@ export function roundedBox(w, h, d, radius = 0.12) {
   return g;
 }
 
-/** Camino rectangular con esquinas redondeadas, para recortar en una chapa. */
+/** Camino rectangular en sentido horario (agujero para recortar en una chapa). */
 function rectPath(cx, cy, w, h, r) {
   const p = new THREE.Path();
   r = Math.max(0.001, Math.min(r, w / 2 - 0.001, h / 2 - 0.001));
   const x0 = cx - w / 2, y0 = cy - h / 2;
   p.moveTo(x0 + r, y0);
-  p.lineTo(x0 + w - r, y0); p.quadraticCurveTo(x0 + w, y0, x0 + w, y0 + r);
-  p.lineTo(x0 + w, y0 + h - r); p.quadraticCurveTo(x0 + w, y0 + h, x0 + w - r, y0 + h);
-  p.lineTo(x0 + r, y0 + h); p.quadraticCurveTo(x0, y0 + h, x0, y0 + h - r);
-  p.lineTo(x0, y0 + r); p.quadraticCurveTo(x0, y0, x0 + r, y0);
+  p.quadraticCurveTo(x0, y0, x0, y0 + r);
+  p.lineTo(x0, y0 + h - r); p.quadraticCurveTo(x0, y0 + h, x0 + r, y0 + h);
+  p.lineTo(x0 + w - r, y0 + h); p.quadraticCurveTo(x0 + w, y0 + h, x0 + w, y0 + h - r);
+  p.lineTo(x0 + w, y0 + r); p.quadraticCurveTo(x0 + w, y0, x0 + w - r, y0);
+  p.lineTo(x0 + r, y0);
   return p;
 }
 
