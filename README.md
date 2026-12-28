@@ -26,7 +26,9 @@ en `index.html`**: hace falta servirla desde un servidor web (aunque sea local).
   un disipador demasiado alto se ven salir de la caja. Las piezas se dibujan con el
   detalle suficiente para reconocerlas: la chapa perforada del frontal, el peine de
   contactos dorados de la RAM, las aletas del disipador, la etiqueta de vatios de la
-  fuente o los puertos del panel trasero de la placa.
+  fuente o los puertos del panel trasero de la placa. Los conectores
+  de vídeo de la placa y de la gráfica se distinguen por su forma (HDMI, DisplayPort,
+  VGA y DVI-D), además de por el rótulo.
 - **Derecha:** las piezas montadas. Al pinchar una, se resalta en el 3D; con el 👁 se
   esconde del dibujo sin desmontarla (útil para quitar la caja o la gráfica de en medio
   y ver lo que hay detrás), y con la ✕ se quita del todo.
@@ -97,6 +99,7 @@ en cada push o pull request. La revisión visual WebGL se hace en navegador.
 | `js/data/catalog.js` | Catálogo de piezas y sus especificaciones. **Aquí se añaden componentes nuevos.** |
 | `js/compat.js` | Reglas de compatibilidad y estimación de consumo. |
 | `js/scene/placement.js` | Sitio de cada pieza dentro de la torre y si llega a encajar, queda levantada o se queda en la mesa. |
+| `js/scene/ports.js` | Reparto de los conectores del panel trasero de la placa y de la gráfica. |
 | `js/scene/parts.js` | Geometría 3D de cada pieza. |
 | `js/scene/materials.js` | Materiales y texturas. Se dibujan con canvas al arrancar (circuitos, rejillas, etiquetas), así que no hay ninguna imagen que descargar. |
 | `js/scene/scene.js` | Cámara, luces, reflejos y render. |

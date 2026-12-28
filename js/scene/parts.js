@@ -15,6 +15,7 @@ import * as THREE from '../../vendor/three.module.min.js';
 import * as M from './materials.js';
 import { describePorts } from '../data/connectivity.js';
 import { MB_PCB_X, fanDepth, psuSize } from './placement.js';
+import { IO_WIDTH, VIDEO_PORT_SIZE, gpuPortLayout, rearIoLayout } from './ports.js';
 
 // Un toque del color de la marca ayuda a distinguir las piezas de un vistazo.
 const BRAND_COLOR = {
@@ -150,15 +151,64 @@ function screw(g, face, x, y, z, r = 0.22) {
   return m;
 }
 
+/** Curva suave que no sale del hueco disponible: al llegar a una chapa, se apoya en ella. */
+class CableCurve extends THREE.CatmullRomCurve3 {
+  constructor(points, room) { super(points); this.room = room; }
+  getPoint(t, target) {
+    const p = super.getPoint(t, target);
+    return this.room ? this.room.clampPoint(p, p) : p;
+  }
+}
+
+/** Interior de la torre, para que ningún cable la atraviese. */
+const insideCase = L => new THREE.Box3(new THREE.Vector3(L.caseX0, 0.15, 0.15),
+  new THREE.Vector3(L.right, L.box.h - 0.15, L.box.d - 0.9));
+
 /** Cable trenzado siguiendo una curva suave entre dos puntos. */
-function cable(g, points, radius, color) {
-  const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(p[0], p[1], p[2])));
+function cable(g, points, radius, color, room) {
+  const curve = new CableCurve(points.map(p => new THREE.Vector3(p[0], p[1], p[2])),
+    room?.clone().expandByScalar(-radius - 0.05));
   const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 30, radius, 8, false),
     rubber(color, { rough: 0.85 }));
   m.castShadow = true;
   m.userData.isCable = true;                   // se esconden en la vista despiezada
   g.add(m);
   return m;
+}
+
+/**
+ * Conector de vídeo de verdad, reconocible por su forma: HDMI con las esquinas
+ * de abajo recortadas, DisplayPort con una sola, y VGA y DVI en «D» con tornillos.
+ * Mira hacia la trasera de la torre; `upright` lo pone de pie.
+ */
+function videoPort(g, type, x, y, z, upright = false) {
+  const { w, h } = VIDEO_PORT_SIZE[type], dsub = type === 'VGA' || type === 'DVI-D';
+  const port = new THREE.Group();
+  const sw = type === 'VGA' ? 1.8 : type === 'DVI-D' ? 2.55 : w, sh = dsub ? h * 0.74 : h;
+  const corners = grow => {
+    const a = sw / 2 + grow, b = sh / 2 + grow;
+    if (type === 'HDMI') return [[-a, b], [a, b], [a, -b * 0.15], [a * 0.76, -b], [-a * 0.76, -b], [-a, -b * 0.15]];
+    if (type === 'DisplayPort') return [[-a, b], [a, b], [a, -b], [-a + 0.24, -b], [-a, -b + 0.24]];
+    return [[-a, b], [a, b], [a * 0.88, -b], [-a * 0.88, -b]];
+  };
+  const outline = grow => corners(grow).map(([px, py]) => new THREE.Vector2(px, py));
+  const nickel = () => alu('#d3d8df', { rough: 0.3 });
+  if (dsub) {                                    // base atornillada
+    bx(port, -w / 2, -h / 2, 0, w, h, 0.12, type === 'VGA' ? plastic('#2563b8') : nickel(), { radius: 0.03, shadow: false });
+    for (const side of [-1, 1]) screw(port, 'z', side * (w / 2 - 0.27), 0, 0.16, 0.17);
+  }
+  const shell = new THREE.Shape(outline(0));
+  shell.holes.push(new THREE.Path(outline(-0.07).reverse()));
+  port.add(new THREE.Mesh(new THREE.ExtrudeGeometry(shell, { depth: 0.24, bevelEnabled: false }), nickel()));
+  const face = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(outline(-0.05))),
+    plastic({ VGA: '#2f74cf', 'DVI-D': '#eef1f4' }[type] || '#0c0e12'));
+  face.position.z = 0.14;
+  port.add(face);
+  decal(port, '+z', 0, 0, 0.16, sw * 0.88, sh * 0.8, M.videoPinsTexture(type));
+  port.rotation.set(0, Math.PI, upright ? Math.PI / 2 : 0);
+  port.position.set(x, y, z);
+  port.userData.videoPort = type;
+  g.add(port);
 }
 
 /**
@@ -331,7 +381,8 @@ const builders = {
     // Trasera: hueco de puertos, ranuras de expansión y rejilla del ventilador.
     // Todos los recortes se validan dentro de los límites de la chapa y sin
     // solaparse entre sí para garantizar una triangulación limpia.
-    const ioHoleH = Math.min(L.io.h + 0.5, h - 1.2);
+    // El hueco de puertos va justo de alto: más grande, se comería la primera ranura.
+    const ioHoleH = Math.min(L.io.h + 0.1, h - 1.2);
     const ioHoleY = Math.max(ioHoleH / 2 + 0.6, Math.min(h - ioHoleH / 2 - 0.6, L.io.centerY));
     const ioBottom = ioHoleY - ioHoleH / 2;
     const slots = [];
@@ -343,7 +394,7 @@ const builders = {
       }
     }
     const rearCutouts = [
-      { x: MB_PCB_X + 2.2, y: ioHoleY, w: 4.8, h: ioHoleH, round: 0.3 },
+      { x: MB_PCB_X + 2.2, y: ioHoleY, w: 4.5, h: ioHoleH, round: 0.3 },
       ...slots
     ];
     // Hueco de la fuente: por él asoman su enchufe y su interruptor.
@@ -372,7 +423,10 @@ const builders = {
     const trayCutouts = [
       { z: L.mb.rearZ + L.mb.d + 2.2, y: L.mb.topY - 6, w: 2.6, h: 14, round: 0.8 },
       { z: L.mb.rearZ + L.mb.d + 2.2, y: L.mb.bottomY - 3.5, w: 2.6, h: 6, round: 0.8 },
-      { z: 6, y: L.mb.topY + 2.6, w: 9, h: 2.6, round: 0.8 }
+      { z: 6, y: L.mb.topY + 2.6, w: 9, h: 2.6, round: 0.8 },
+      // Pasacables de la gráfica, si no lo cubre ya alguno de los anteriores.
+      ...(L.cardY(0) + 3.3 < L.mb.topY - 13.2 && L.cardY(0) - 0.7 > L.mb.bottomY
+        ? [{ z: L.mb.rearZ + L.mb.d + 2.2, y: L.cardY(0) + 1.3, w: 2.6, h: 4, round: 0.8 }] : [])
     ].filter(c => c.z - c.w / 2 > 2.2 && c.z + c.w / 2 < d - 2.2
                && c.y - c.h / 2 > trayCy - trayH / 2 + 0.6
                && c.y + c.h / 2 < trayCy + trayH / 2 - 0.6);
@@ -468,7 +522,10 @@ const builders = {
     // Panel de puertos traseros (enrasado con la apertura trasera de la caja).
     const ioDepth = rearZ - 0.18;
     bx(g, X, L.io.topY - L.io.h, 0.18, 4.4, L.io.h, ioDepth, plastic('#1b1f26'), { radius: 0.1 });
-    decal(g, '-z', X + 2.2, L.io.centerY, 0.14, 4.4, L.io.h, M.rearIoTexture(s.wifi, s.videoPorts));
+    decal(g, '-z', X + 2.2, L.io.centerY, 0.17, IO_WIDTH, L.io.h, M.rearIoTexture(s.wifi, s.videoPorts, L.io.h));
+    for (const p of rearIoLayout(s.wifi, s.videoPorts, L.io.h).video) {
+      videoPort(g, p.type, X + IO_WIDTH - p.u, L.io.topY - p.v, 0.13, true);
+    }
 
     // Zócalo del procesador: la diferencia entre AM4/AM5 y LGA se nota.
     bx(g, X, cy - 2.6, cz - 2.6, 0.45, 5.2, 5.2, plastic('#15181d'), { radius: 0.1 });
@@ -854,11 +911,11 @@ const builders = {
 
     // Conector de la ranura PCIe y chapa de salidas de vídeo.
     bx(g, x0 + 0.6, slotY - 0.5, z0 + 2.2, 0.85, 1.0, 8.5, gold({ rough: 0.35 }), { radius: 0.05 });
-    const brH = Math.min(thick, 3.9), brY = pcbY + 0.35 - brH / 2;
-    panel(g, 'z', [x0 + cardW / 2 - 0.3, brY, z0 - 0.5], cardW + 1.0, brH, 0.12,
-      alu('#9aa3ae', { rough: 0.4 }), [], 0.2);
-    decal(g, '-z', x0 + cardW / 2 - 0.3, brY, z0 - 0.57, cardW + 0.8, brH - 0.1,
-      M.gpuBracketTexture());
+    // La chapa tapa justo las ranuras de la caja que ocupa la tarjeta.
+    const brW = 12, brH = s.slots > 1 ? 3.92 : 1.9, brX = MB_PCB_X + 6.3, brTop = slotY + 0.6;
+    panel(g, 'z', [brX, brTop - brH / 2, 0.3], brW, brH, 0.12, alu('#9aa3ae', { rough: 0.4 }), [], 0.2);
+    decal(g, '-z', brX, brTop - brH / 2, 0.23, brW, brH, M.gpuBracketTexture(s, brW, brH), { metal: 0.3, rough: 0.5 });
+    for (const p of gpuPortLayout(s, brW)) videoPort(g, p.type, brX + brW / 2 - p.u, brTop - p.v, 0.23);
 
     // Conector de alimentación.
     if (s.power) {
@@ -979,31 +1036,32 @@ const builders = {
     // Cables: salen por delante, pasan por detrás de la bandeja y asoman junto a
     // cada conector. Sólo se dibujan los que la fuente tiene y la placa usa.
     const out = [x0 + 2.5, y0 + h / 2, z0 + dd];
+    const room = ctx.seat === 'table' ? undefined : insideCase(L);
     const behind = (L.caseX0 - 0.2) / 2, z1 = L.mb.rearZ + L.mb.d;
     if (ctx.mbCables) {
       const y24 = L.mb.topY - 6.9;
       cable(g, [out, [x0 + 1.2, y0 + h / 2, z0 + dd + 2], [behind, (y0 + y24) / 2, z1 + 2.4],
                 [behind, y24, z1 + 2.6], [MB_PCB_X + 1.6, y24, z1 + 1.4],
-                [MB_PCB_X + 0.9, y24, z1 - 0.7]], 0.42, '#1f2328');
+                [MB_PCB_X + 0.9, y24, z1 - 0.7]], 0.42, '#1f2328', room);
       cable(g, [out, [behind, y0 + h / 2, z0 + dd + 1], [behind, L.mb.topY - 4, 8],
                 [behind, L.mb.topY + 0.5, 5.2],
                 [MB_PCB_X + 0.4, Math.min(L.mb.topY + 1.5, L.box.h - 0.8), 4.7],
-                [MB_PCB_X + 0.4, L.mb.topY + 0.8, 4.7]], 0.3, '#1f2328');
+                [MB_PCB_X + 0.4, L.mb.topY + 0.8, 4.7]], 0.3, '#1f2328', room);
     }
     if (ctx.gpuCable) {
       const gy = L.cardY(0), gz = 1.0 + ctx.gpuCable.specs.lengthMm / 10 - 4.2;
       cable(g, [out, [behind, gy - 1, z1 + 2.2], [MB_PCB_X + 4, gy + 3.0, Math.max(gz, z1 + 1)],
-                [MB_PCB_X + 9.4, gy + 3.0, gz], [MB_PCB_X + 9.4, gy + 1.0, gz]], 0.36, '#1f2328');
+                [MB_PCB_X + 9.4, gy + 3.0, gz], [MB_PCB_X + 9.4, gy + 1.0, gz]], 0.36, '#1f2328', room);
     }
     if (!modular) {                            // los cables que sobran no se pueden quitar
       for (let i = 0; i < 3; i++) {
         cable(g, [[x0 + 6 + i * 2, y0 + h / 2, z0 + dd - 0.3], [x0 + 6.4 + i * 2, y0 + 4.5 + i * 0.4, z0 + dd + 1.6],
-                  [x0 + 7 + i * 2, y0 + 1.8, z0 + dd + 2.2], [x0 + 6 + i * 2, y0 + 1.6, z0 + dd + 0.6]], 0.28, '#23272d');
+                  [x0 + 7 + i * 2, y0 + 1.8, z0 + dd + 2.2], [x0 + 6 + i * 2, y0 + 1.6, z0 + dd + 0.6]], 0.28, '#23272d', room);
       }
     }
     if (L.psuPos === 'front' && ctx.seat !== 'table') {   // alargador hasta el enchufe trasero
       cable(g, [[x0 + 2.5, y0 + 2.7, z0 - 0.4], [L.right - 0.7, y0 - 1, z0 - 4],
-                [L.right - 0.7, 3, 6], [L.right - 2.1, 1.7, 0.4]], 0.32, '#1f2328');
+                [L.right - 0.7, 3, 6], [L.right - 2.1, 1.7, 0.4]], 0.32, '#1f2328', room);
     }
     g.userData.explode = new THREE.Vector3(0, 0, L.psuPos === 'front' ? 3.2 : -3.2);
     return g;

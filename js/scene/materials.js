@@ -12,6 +12,7 @@
 // ---------------------------------------------------------------------------
 
 import * as THREE from '../../vendor/three.module.min.js';
+import { IO_WIDTH, gpuPortLayout, rearIoLayout } from './ports.js';
 
 const CACHE = new Map();
 const cache = (key, make) => {
@@ -156,50 +157,72 @@ export const pinsTexture = (cols, rows) => cache('pins:' + cols + 'x' + rows, ()
     }
   }, { clamp: true }));
 
-/** Puertos del panel trasero de la placa base, con sus colores habituales. */
-export const rearIoTexture = (wifi, ports = []) => cache('io:' + wifi + ':' + ports.join(','), () => makeTex(128, 460, (x, w, h) => {
-  x.fillStyle = '#1b1f26'; x.fillRect(0, 0, w, h);
-  const port = (y, hh, col) => {
-    x.fillStyle = '#0b0d11'; x.fillRect(14, y - 3, w - 28, hh + 6);
-    x.fillStyle = col; x.fillRect(19, y, w - 38, hh);
-  };
-  if (wifi) {                                   // dos conectores de antena
-    x.fillStyle = '#c9a227';
-    x.beginPath(); x.arc(40, 28, 11, 0, 7); x.fill();
-    x.beginPath(); x.arc(88, 28, 11, 0, 7); x.fill();
-  }
-  port(58, 26, '#2b3038');       // PS/2
-  port(110, 22, '#1f5ea8');      // USB 3.0
-  port(144, 22, '#1f5ea8');
-  port(194, 22, '#11212e');      // USB 2.0
-  port(228, 22, '#11212e');
-  ports.forEach((p, i) => {
-    const y = 267 + i * 17;
-    port(y, 13, p === 'VGA' ? '#2865b3' : p === 'DVI-D' ? '#d7dde3' : '#111418');
-    x.fillStyle = '#ffffff'; x.textAlign = 'center'; x.font = '10px sans-serif';
-    x.fillText(p === 'DisplayPort' ? 'DP' : p, w / 2, y + 11);
-  });
-  port(328, 34, '#1c2430');      // RJ-45
-  const jack = (cx, col) => {    // jacks de audio
-    x.fillStyle = col; x.beginPath(); x.arc(cx, 412, 13, 0, 7); x.fill();
-    x.fillStyle = '#05070a'; x.beginPath(); x.arc(cx, 412, 6, 0, 7); x.fill();
-  };
-  jack(30, '#3fae4a'); jack(64, '#e05a5a'); jack(98, '#5a8fe0');
-}, { clamp: true }));
+const portName = p => p === 'DisplayPort' ? 'DP' : p;
+const CM = 48;                                   // píxeles por centímetro en los paneles de puertos
 
-/** Chapa de salidas de vídeo de una gráfica: rejilla de aletas + conectores. */
-export const gpuBracketTexture = () => cache('bracket', () => makeTex(128, 512, (x, w, h) => {
-  x.fillStyle = '#9aa3ae'; x.fillRect(0, 0, w, h);
-  x.fillStyle = '#4b535e';                       // celosía de extracción de aire
-  for (let i = 0; i < 26; i++) x.fillRect(16, 18 + i * 9, w - 32, 5);
-  const conn = (y, hh, col) => {
-    x.fillStyle = '#20252c'; x.fillRect(18, y, w - 36, hh);
-    x.fillStyle = col; x.fillRect(24, y + 4, w - 48, hh - 8);
-  };
-  conn(270, 40, '#111') ;                        // HDMI
-  conn(330, 36, '#111');                         // DisplayPort
-  conn(378, 36, '#111');
-  conn(426, 36, '#111');
+/** Panel trasero de la placa: todo salvo los conectores de vídeo, que son piezas 3D. */
+export const rearIoTexture = (wifi, ports, height) => cache('io:' + [wifi, ports, height].join(), () =>
+  makeTex(Math.round(IO_WIDTH * CM), Math.round(height * CM), (x) => {
+    x.scale(CM, CM);
+    x.fillStyle = '#1b1f26'; x.fillRect(0, 0, IO_WIDTH, height);
+    const box = (u, v, w, h, col) => { x.fillStyle = col; x.fillRect(u - w / 2, v, w, h); };
+    const ring = (u, v, r, col, hole) => {
+      x.fillStyle = col; x.beginPath(); x.arc(u, v, r, 0, 7); x.fill();
+      x.fillStyle = '#05070a'; x.beginPath(); x.arc(u, v, hole, 0, 7); x.fill();
+    };
+    const usb = (u, v, col) => {                 // marco metálico, hueco y lengüeta de color
+      box(u, v, 0.66, 1.35, '#aab2bc'); box(u, v + 0.08, 0.5, 1.19, '#0b0d11'); box(u + 0.09, v + 0.12, 0.22, 1.11, col);
+    };
+    const { rows, video } = rearIoLayout(wifi, ports, height);
+    for (const { kind, v } of rows) {
+      if (kind === 'wifi') for (const u of [1.3, 3.1]) ring(u, v + 0.5, 0.42, '#c9a227', 0.12);
+      if (kind === 'ps2') {
+        ring(1.15, v + 0.7, 0.66, '#7d6bb0', 0.45);
+        x.fillStyle = '#d9dee5';
+        for (const [a, b] of [[-0.2, -0.2], [0.2, -0.2], [-0.27, 0.05], [0.27, 0.05], [-0.12, 0.25], [0.12, 0.25]]) {
+          x.beginPath(); x.arc(1.15 + a, v + 0.7 + b, 0.05, 0, 7); x.fill();
+        }
+        usb(2.65, v, '#d9dee5'); usb(3.55, v, '#d9dee5');              // USB 2.0
+      }
+      if (kind === 'usb') for (const u of [0.85, 1.75, 2.65, 3.55]) usb(u, v, '#2f7fdc');
+      if (kind === 'lan') {                      // RJ-45 y, a su lado, dos USB
+        box(1.3, v, 1.5, 1.4, '#aab2bc'); box(1.35, v + 0.12, 1.1, 1.16, '#0b0d11'); box(0.72, v + 0.45, 0.2, 0.5, '#0b0d11');
+        x.fillStyle = '#d8b468';
+        for (let i = 0; i < 8; i++) x.fillRect(1.6, v + 0.22 + i * 0.125, 0.28, 0.06);
+        usb(2.65, v, '#2f7fdc'); usb(3.55, v, '#2f7fdc');
+      }
+      if (kind === 'audio') ['#3fae4a', '#e05a5a', '#5a8fe0'].forEach((col, i) => ring(0.9 + i * 1.3, v + 0.5, 0.45, col, 0.2));
+    }
+    x.fillStyle = '#ffffff'; x.textAlign = 'center'; x.font = 'bold 0.42px "Segoe UI", Arial, sans-serif';
+    for (const p of video) x.fillText(portName(p.type), p.u, p.labelV);
+  }, { clamp: true }));
+
+/** Chapa de la gráfica: rótulos de las salidas y, en la segunda ranura, rejilla de aire. */
+export const gpuBracketTexture = (specs, width, height) => cache('bracket:' + [specs.videoPorts, !!specs.power, height].join(), () =>
+  makeTex(Math.round(width * CM), Math.round(height * CM), (x) => {
+    x.scale(CM, CM);
+    x.fillStyle = '#9aa3ae'; x.fillRect(0, 0, width, height);
+    x.fillStyle = '#23282f';
+    if (height > 3) for (let u = 0.9; u < width - 0.9; u += 0.42) x.fillRect(u, 2.3, 0.22, 1.3);
+    x.fillStyle = '#12161c'; x.textAlign = 'center'; x.font = 'bold 0.44px "Segoe UI", Arial, sans-serif';
+    for (const p of gpuPortLayout(specs, width)) x.fillText(portName(p.type), p.u, p.labelV);
+  }, { clamp: true }));
+
+/** Contactos de un conector de vídeo, vistos de frente (fondo transparente). */
+export const videoPinsTexture = type => cache('vpins:' + type, () => makeTex(256, 96, (x, w, h) => {
+  const dot = (px, py, r) => { x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); };
+  if (type === 'VGA') {                          // 15 agujeros en tres filas
+    x.fillStyle = '#071a33';
+    for (let f = 0; f < 3; f++) for (let i = 0; i < 5; i++) dot(48 + i * 38 + (f === 1 ? -14 : 0) + 4, 20 + f * 28, 8);
+  } else if (type === 'DVI-D') {                 // 24 contactos y la pala plana
+    x.fillStyle = '#20252c';
+    for (let f = 0; f < 3; f++) for (let i = 0; i < 8; i++) x.fillRect(74 + i * 22, 13 + f * 27, 12, 14);
+    x.fillRect(14, 42, 42, 9);
+  } else {                                       // lengüeta con contactos dorados
+    x.fillStyle = '#4a515c'; x.fillRect(38, 36, w - 76, 26);
+    x.fillStyle = '#e0bd6d';
+    for (let i = 0; i < 10; i++) x.fillRect(46 + i * 17, 40, 9, 18);
+  }
 }, { clamp: true }));
 
 /**

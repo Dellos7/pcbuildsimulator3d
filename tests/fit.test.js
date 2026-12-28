@@ -6,6 +6,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { COMPONENTS } from '../js/data/catalog.js';
 import { checkBuild } from '../js/compat.js';
 import { planBuild } from '../js/scene/placement.js';
+import { VIDEO_PORT_SIZE, rearIoLayout } from '../js/scene/ports.js';
 
 // Las texturas se dibujan en un canvas; aquí sólo interesa la geometría.
 const ctx2d = new Proxy({}, { get: (t, k) => k in t ? t[k] : () => ({ addColorStop() {}, width: 10, data: new Uint8ClampedArray(4 * 512 * 512) }), set: (t, k, v) => (t[k] = v, true) });
@@ -142,4 +143,59 @@ test('Sin placa base, sus componentes esperan en la mesa; una fuente ATX no entr
 test('Dos módulos de RAM van en las ranuras 2 y 4 de una placa con cuatro', () => {
   const slots = planBuild(items(['mb-b650-tomahawk', 'ram-fury16-5600', 'ram-fury16-5600'])).parts.map(p => p.ctx.slot);
   assert.deepEqual(slots.slice(1), [1, 3]);
+});
+
+test('Ningún cable ni tubo atraviesa las chapas de la caja', () => {
+  const out = new Map();
+  for (const ids of validBuilds()) {
+    const { L, parts } = planBuild(items(ids));
+    for (const { comp, ctx } of parts.filter(p => ['psu', 'cooler'].includes(p.comp.cat))) {
+      const g = createPart(comp, L, ctx);
+      g.updateMatrixWorld(true);
+      g.traverse(o => {
+        if (o.geometry?.type !== 'TubeGeometry') return;
+        const b = new THREE.Box3().setFromObject(o);
+        const over = Math.max(L.caseX0 - b.min.x, b.max.x - L.right, 0.1 - b.min.y, b.max.y - L.box.h + 0.1, 0.1 - b.min.z, b.max.z - L.box.d + 0.85);
+        if (over > 0) out.set(ids[0] + ' · ' + comp.id, over.toFixed(2) + ' cm con ' + ids[1]);
+      });
+    }
+  }
+  assert.deepEqual([...out], []);
+});
+
+test('Placa y gráfica llevan modelados los conectores de vídeo que dice su ficha', () => {
+  const ports = id => {
+    const { L, parts: [{ comp, ctx }] } = planBuild(items([id])), found = [];
+    createPart(comp, L, ctx).traverse(o => { if (o.userData.videoPort) found.push(o.userData.videoPort); });
+    return found;
+  };
+  for (const c of [...by('motherboard'), ...by('gpu')]) {
+    assert.deepEqual([...new Set(ports(c.id))].sort(), [...c.specs.videoPorts].sort(), c.name);
+  }
+  for (const mb of by('motherboard')) {
+    const { L } = planBuild(items([mb.id])), { gap, video } = rearIoLayout(mb.specs.wifi, mb.specs.videoPorts, L.io.h);
+    assert.ok(gap > 0.1, mb.name + ': los puertos no caben en el panel');
+    for (const p of video) assert.ok(p.v + VIDEO_PORT_SIZE[p.type].w / 2 < L.io.h, mb.name);
+  }
+});
+
+test('Desde atrás se ven todas las salidas de vídeo: la caja no tapa ninguna', () => {
+  const hidden = [], ray = new THREE.Raycaster(), at = new THREE.Vector3();
+  for (const box of by('case')) for (const mb of by('motherboard')) {
+    if (!box.specs.formFactors.includes(mb.specs.formFactor)) continue;
+    const { L, parts } = planBuild(items([box.id, mb.id, 'gpu-4060']));
+    const [shell, ...others] = parts.map(({ comp, ctx }) => createPart(comp, L, ctx));
+    shell.updateMatrixWorld(true);
+    for (const g of others) {
+      g.updateMatrixWorld(true);
+      g.traverse(o => {
+        if (!o.userData.videoPort) return;
+        o.getWorldPosition(at);
+        ray.set(new THREE.Vector3(at.x, at.y, -20), new THREE.Vector3(0, 0, 1));
+        ray.far = at.z + 20;
+        if (ray.intersectObject(shell, true).length) hidden.push(box.id + ' · ' + mb.id + ' · ' + o.userData.videoPort);
+      });
+    }
+  }
+  assert.deepEqual(hidden, []);
 });
