@@ -3,7 +3,7 @@
 // la escena 3D.
 // ---------------------------------------------------------------------------
 
-import { CATEGORIES, CAT, COMPONENTS, BY_ID, KIT_BY_ID, RAM_KITS, SPEC_FIELDS, shortPower, shortSummary, searchText } from './data/catalog.js';
+import { CATEGORIES, CAT, COMPONENTS, BY_ID, KIT_BY_ID, PRICE_DATE, RAM_KITS, SPEC_FIELDS, formatPrice, shortPower, shortSummary, searchText } from './data/catalog.js';
 import { checkBuild, estimatePower, missingMainParts, totalPrice } from './compat.js';
 import * as store from './store.js';
 import { initScene } from './scene/scene.js';
@@ -104,7 +104,7 @@ function makeCard(comp) {
   const txt = el('div', 'card-txt');
   txt.append(el('div', 'card-name', comp.name),
              comp.cat === 'gpu' ? gpuChips(comp) : el('div', 'card-sum', shortSummary(comp)),
-             el('div', 'card-price', comp.price === 0 ? 'Incluido con la CPU' : comp.price + ' €'));
+             el('div', 'card-price', comp.price === 0 ? 'Incluido con la CPU' : formatPrice(comp.price, comp.priceEst)));
   const add = el('button', 'card-add', '+');
   add.title = 'Añadir al montaje';
   add.addEventListener('click', ev => { ev.stopPropagation(); tryAdd(comp.id); });
@@ -571,6 +571,7 @@ $('#btn-camera').addEventListener('click', () => scene.resetCamera());
 // Arranque
 // ==========================================================================
 buildCatalogMenu();
+$('#price-note').textContent = 'Precios de ' + PRICE_DATE + '. «≈»: estimado, sin precio en tienda.';
 
 let storageWarningShown = false;
 store.subscribe((build, change) => {
@@ -595,7 +596,7 @@ store.subscribe((build, change) => {
   }
   // Totales
   $('#total-parts').textContent = build.items.length;
-  $('#total-price').textContent = totalPrice(build).toLocaleString('es-ES') + ' €';
+  $('#total-price').textContent = formatPrice(totalPrice(build), build.items.some(i => BY_ID[i.compId].priceEst));
   $('#total-watts').textContent = estimatePower(build).total + ' W';
   $('#empty-hint').hidden = build.items.length > 0;
 

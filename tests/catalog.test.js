@@ -2,7 +2,7 @@
 // ventiladores de serie y dos montajes completos de referencia (A1 y A2).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BY_ID, COMPONENTS, RAM_KITS, adapterCables, keptCaseFans, shortPower } from '../js/data/catalog.js';
+import { BY_ID, COMPONENTS, RAM_KITS, adapterCables, formatPrice, keptCaseFans, shortPower } from '../js/data/catalog.js';
 import { checkBuild } from '../js/compat.js';
 import { planBuild } from '../js/scene/placement.js';
 import * as store from '../js/store.js';
@@ -16,6 +16,13 @@ test('No hay identificadores repetidos y toda gráfica indica VRAM, medidas y co
   for (const { cat, name, specs: s } of COMPONENTS) {
     if (cat === 'gpu') assert.ok(s.vramGb && s.lengthMm && s.slots && s.tdp && 'power' in s && s.videoPorts.length, name);
   }
+});
+
+test('Todo tiene precio y los estimados se distinguen de los de tienda', () => {
+  for (const c of COMPONENTS) assert.ok(Number.isInteger(c.price) && (c.price > 0 || c.specs.stock), c.name);
+  assert.equal(formatPrice(10000), '10.000 €');
+  assert.equal(formatPrice(40, true), '≈ 40 €');
+  assert.equal(RAM_KITS.find(k => k.id === 'kit-ddr4-64').priceEst, true);
 });
 
 test('Un kit añade sus dos módulos de una vez y se guarda como piezas normales', () => {

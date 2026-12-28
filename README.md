@@ -116,5 +116,8 @@ no se indica); en los disipadores, `towers: 2` si es de doble torre y `stock: tr
 es el que el fabricante regala con la CPU. Tras añadir una pieza, ejecuta `npm test`: la
 prueba de encaje avisa si choca con algo.
 
+Al revisar los precios, cambia también `PRICE_DATE`. Pon `priceEst: true` en los estimados:
+la app los muestra con «≈».
+
 Los kits de RAM están en `RAM_KITS`, al final del mismo archivo. Un kit solo es un atajo del
 menú: añade sus dos módulos, que ocupan dos ranuras y se guardan en el JSON por separado.

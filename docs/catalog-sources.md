@@ -31,8 +31,7 @@ no productos comerciales. Las GPU usan un perfil común HDMI/DisplayPort; alguna
 variantes comerciales pueden tener además DVI u otras cantidades de conectores.
 Antes de una compra real hay que consultar el modelo y revisión exactos.
 
-Los precios del catálogo son valores orientativos actualizados con fines
-didácticos para comparar presupuestos en clase. La estimación de potencia
+Los precios tienen fecha y criterio propios: consulta «Precios», más abajo. La estimación de potencia
 combina valores orientativos; no es una medición de consumo ni una garantía de
 estabilidad.
 
@@ -67,8 +66,29 @@ estabilidad.
   radiador con sus ventiladores y una pequeña holgura.
 - Los ventiladores de serie solo están indicados en la Lancool 216 y la 4000D. En las demás
   cajas hay que añadirlos aparte.
-- Los precios de RAM y de gráficas cambian mucho; antes de una actividad de presupuesto
-  conviene revisarlos en `js/data/catalog.js`.
+
+## Precios (28 de diciembre de 2026)
+
+Precios de tiendas de España, redondeados al euro. La memoria se ha encarecido mucho
+durante 2026 y eso ha arrastrado a la RAM, las gráficas y los SSD, así que caducan pronto:
+al revisarlos, cambia también `PRICE_DATE` en `js/data/catalog.js`.
+
+- **Sin marca:** precio visto en tienda para esa pieza, su misma gama o, en algunos casos,
+  otra variante del mismo modelo (color, RGB, revisión u otro ensamblador). Fuentes:
+  [PcComponentes](https://www.pccomponentes.com/), [Geeknetic](https://www.geeknetic.es/comparador-precios/)
+  y [Globerada](https://www.globerada.com/precios/seagate-ironwolf-8tb-st8000vn004.html).
+- **Con «≈»** (`priceEst: true`): estimación. Son piezas descatalogadas, genéricas o que no
+  se encontraron a la venta.
+  - **Gráficas de las series RTX 40, RX 6000 y RX 7000:** mediana de los tres últimos meses en
+    [gpuprix](https://gpuprix.com/spain/gpus/geforce-rtx-4090). En la RTX 4060 Ti y la
+    RX 7900 XTX, que no la tienen, se calcula con la mediana anual y los modelos equivalentes.
+  - **RTX 3090:** segunda mano, según anuncios de particulares de entre 600 y 1.700 €.
+  - **RTX A5000 y 4000 Ada:** precios de Estados Unidos y un anuncio de segunda mano. Son las
+    cifras menos fiables.
+  - **Ventiladores, tarjetas de expansión, grabadoras y monitores:** no se han revisado y
+    conservan su precio anterior, salvo el Noctua NF-A12x25.
+- **RAM:** cada módulo de Corsair cuesta la mitad de su kit de dos, para que el kit salga a
+  su precio real. Un módulo suelto suele ser más caro.
 
 ## Vatios de los procesadores
 
