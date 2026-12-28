@@ -3,8 +3,8 @@
 // la escena 3D.
 // ---------------------------------------------------------------------------
 
-import { CATEGORIES, CAT, COMPONENTS, BY_ID, SPEC_FIELDS, shortSummary, searchText } from './data/catalog.js';
-import { checkBuild, estimatePower, totalPrice } from './compat.js';
+import { CATEGORIES, CAT, COMPONENTS, BY_ID, KIT_BY_ID, RAM_KITS, SPEC_FIELDS, shortPower, shortSummary, searchText } from './data/catalog.js';
+import { checkBuild, estimatePower, missingMainParts, totalPrice } from './compat.js';
 import * as store from './store.js';
 import { initScene } from './scene/scene.js';
 import { parseBuildFile, exportBuildFile, MAX_FILE_BYTES } from './build-file.js';
@@ -51,10 +51,46 @@ function buildCatalogMenu() {
     sum.append(badge, el('span', 'chev', '▶'));
     det.append(sum);
 
+    if (cat.id === 'gpu') {                    // la VRAM es lo primero que se mira
+      items.sort((a, b) => a.specs.vramGb - b.specs.vramGb || a.price - b.price);
+      det.append(vramFilter());
+    }
+    if (cat.id === 'ram') {
+      det.append(el('div', 'cat-sub', 'Kits de dos módulos (doble canal)'));
+      for (const kit of RAM_KITS) det.append(makeCard(kit));
+      det.append(el('div', 'cat-sub', 'Módulos sueltos'));
+    }
     for (const comp of items) det.append(makeCard(comp));
+    const empty = el('p', 'cat-empty', 'Ninguna pieza cumple el filtro.');
+    empty.hidden = true;
+    det.append(empty);
     root.append(det);
   }
   document.querySelector('.cat')?.setAttribute('open', '');
+}
+
+function vramFilter() {
+  const label = el('label', 'vram-filter');
+  const select = el('select');
+  select.id = 'vram-min';
+  for (const gb of [0, 8, 12, 16, 20, 24, 32]) {
+    const option = el('option', null, gb ? gb + ' GB o más' : 'Todas');
+    option.value = gb;
+    select.append(option);
+  }
+  select.addEventListener('change', filterCatalog);
+  label.append(el('span', null, 'VRAM mínima'), select);
+  return label;
+}
+
+/** Datos clave de una gráfica como etiquetas, sin tener que abrir la ficha. */
+function gpuChips({ specs: s }) {
+  const chips = el('div', 'chips');
+  chips.append(el('span', 'chip vram', s.vramGb + ' GB VRAM'));
+  for (const text of [s.lengthMm + ' mm', s.slots + (s.slots === 1 ? ' ranura' : ' ranuras'), s.tdp + ' W', shortPower(s.power)]) {
+    chips.append(el('span', 'chip', text));
+  }
+  return chips;
 }
 
 function makeCard(comp) {
@@ -62,11 +98,12 @@ function makeCard(comp) {
   card.draggable = true;
   card.dataset.id = comp.id;
   card.dataset.search = searchText(comp);
+  if (comp.cat === 'gpu') card.dataset.vram = comp.specs.vramGb;
 
   const top = el('div', 'card-top');
   const txt = el('div', 'card-txt');
   txt.append(el('div', 'card-name', comp.name),
-             el('div', 'card-sum', shortSummary(comp)),
+             comp.cat === 'gpu' ? gpuChips(comp) : el('div', 'card-sum', shortSummary(comp)),
              el('div', 'card-price', comp.price === 0 ? 'Incluido con la CPU' : comp.price + ' €'));
   const add = el('button', 'card-add', '+');
   add.title = 'Añadir al montaje';
@@ -98,19 +135,24 @@ function makeCard(comp) {
   return card;
 }
 
-$('#search').addEventListener('input', ev => {
-  const q = ev.target.value.trim().toLowerCase();
+/** Combina el buscador con la VRAM mínima, que sólo afecta a las gráficas. */
+function filterCatalog() {
+  const q = $('#search').value.trim().toLowerCase(), vram = Number($('#vram-min').value);
   for (const det of document.querySelectorAll('.cat')) {
-    let visible = 0;
+    let found = 0, visible = 0;
     for (const card of det.querySelectorAll('.card')) {
       const match = !q || card.dataset.search.includes(q);
-      card.style.display = match ? '' : 'none';
-      if (match) visible++;
+      const show = match && !(Number(card.dataset.vram) < vram);
+      card.style.display = show ? '' : 'none';
+      found += match; visible += show;
     }
-    det.style.display = visible ? '' : 'none';
+    det.style.display = found ? '' : 'none';
+    det.querySelector('.cat-empty').hidden = !found || visible > 0;
+    det.querySelectorAll('.cat-sub').forEach(sub => { sub.hidden = !!q; });
     if (q) det.open = true;
   }
-});
+}
+$('#search').addEventListener('input', filterCatalog);
 
 // ==========================================================================
 // Añadir / quitar piezas
@@ -118,7 +160,7 @@ $('#search').addEventListener('input', ev => {
 function tryAdd(compId) {
   const res = store.add(compId);
   if (!res.ok) return toast(res.reason, 'warn');
-  toast(BY_ID[compId].name + ' montado');
+  toast((BY_ID[compId] || KIT_BY_ID[compId]).name + ' añadido');
 }
 
 stage.addEventListener('dragover', ev => {
@@ -175,7 +217,7 @@ function renderBuildList(build) {
       del.addEventListener('click', ev => {
         ev.stopPropagation();
         store.remove(item.uid);
-        toast(comp.name + ' desmontado');
+        toast(comp.name + ' retirado');
       });
       row.append(txt, eye, del);
       if (oculta) row.classList.add('hiddenpart');
@@ -246,9 +288,25 @@ function toast(msg, kind = '') {
 }
 
 // -------------------------------------------------- comprobar compatibilidad
+// Hasta tener las piezas principales no se comprueba nada: así se razona el
+// equipo entero en lugar de ir probando pieza a pieza. No se dice cuáles faltan.
+function openIncomplete(missing) {
+  const n = missing.length, body = el('div');
+  body.append(el('p', null, n === 1 ? 'Todavía falta 1 pieza principal para tener un ordenador completo.'
+                                    : 'Todavía faltan ' + n + ' piezas principales para tener un ordenador completo.'));
+  body.append(el('p', null, 'Repasa tu montaje: ¿qué función del ordenador está sin cubrir?'));
+  const help = el('details', 'learning-hint'), list = el('ul');
+  missing.forEach(p => list.append(el('li', null, p.clue)));
+  help.append(el('summary', null, 'Necesito una pista'), list);
+  body.append(help);
+  openModal('Aún no se puede comprobar', body, [{ label: 'Seguir montando', cls: 'btn-primary', onClick: c => c() }]);
+}
+
 $('#btn-check').addEventListener('click', () => {
   const build = store.getBuild();
   if (!build.items.length) return toast('Monta algunas piezas antes de comprobar', 'warn');
+  const missing = missingMainParts(build);
+  if (missing.length) return openIncomplete(missing);
   const result = checkBuild(build);
 
   flagged = new Set();
@@ -485,7 +543,8 @@ $('#btn-help').addEventListener('click', () => {
       <li>Gira la vista arrastrando con el ratón, acerca con la rueda y mueve con el botón derecho.</li>
       <li>Pincha una pieza en el 3D o en la lista de la derecha para resaltarla; con la <b>✕</b> la quitas.</li>
       <li>Usa el control <b>Vista despiezada</b> para separar las piezas y ver dónde va cada una.</li>
-      <li>Cuando creas que el montaje está bien, pulsa <b>Comprobar compatibilidad</b>.</li>
+      <li>Cuando creas que el montaje está bien, pulsa <b>Comprobar compatibilidad</b>. Sólo funciona cuando ya están todas las piezas principales.</li>
+      <li>Fíjate en el 3D: una pieza que queda levantada o sobre la mesa te está diciendo algo.</li>
     </ul>
     <div class="section-title">Qué se comprueba</div>
     <ul>

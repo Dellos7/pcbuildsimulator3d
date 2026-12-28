@@ -2,7 +2,11 @@
 
 ## Lo que ya permite esta versión
 
-- Montar primero y comprobar después, con explicaciones del motivo del error.
+- Montar primero y comprobar después, con explicaciones del motivo del error. No se
+  puede comprobar hasta tener las seis piezas principales, así que no sirve ir probando
+  pieza a pieza: antes hay que pensar un equipo completo.
+- Observar el 3D: lo que no encaja queda levantado o en la mesa, sin mensaje. Una buena
+  pregunta de clase es «¿por qué esa pieza no ha entrado?».
 - Abrir una pista progresiva para decidir cómo corregirlo.
 - Elegir la salida y el cable de la pantalla. Aprender que la placa proporciona
   conectores, pero necesita una CPU con gráfica integrada para generar imagen.

@@ -1,6 +1,12 @@
 // Pistas progresivas: se muestran después de razonar y pedir la comprobación.
 export function learningHint(title) {
+  // De lo más concreto a lo más general: gana la primera que coincide.
   const hints = [
+    [/choca con los módulos/, 'Es un problema de espacio, no de tipo de memoria. Compara la altura del módulo con el hueco que deja el disipador sobre las ranuras. ¿Qué cambiarías: la RAM por una de perfil bajo o el disipador?'],
+    [/fuente no encaja/, 'Aquí no importan los vatios, sino el tamaño. Las fuentes tienen formatos (ATX, SFX…) igual que las placas. ¿Qué formato admite la caja y cuál tiene tu fuente?'],
+    [/conectores PCIe para la gráfica|conector de alimentación de la gráfica/, 'La ranura de la placa sólo da una parte de la energía: el resto llega por cables desde la fuente. Compara los conectores que pide la gráfica con los que ofrece la fuente, en tipo y en cantidad.'],
+    [/disipador se queda corto|no tiene refrigeración/, 'Compara el calor que genera la CPU (sus vatios) con lo que puede disipar el refrigerador. Mira también si esa CPU trae disipador de serie.'],
+    [/módulos de RAM no son iguales/, 'Compara capacidad, velocidad y latencia de los módulos. ¿A qué velocidad trabajarán juntos? ¿Qué tendrías que cambiar para que fueran una pareja idéntica?'],
     [/socket|anclaje/, 'Busca el socket de la CPU en su ficha. La placa y el anclaje del disipador deben admitir ese mismo socket. ¿Qué pieza cambiarías para mantener el resto del equipo?'],
     [/RAM|memoria|módulo/, 'Compara la generación DDR, el número de módulos y la capacidad total con la placa y la CPU. ¿Cambiarías los módulos o la placa? Para doble canal, busca dos módulos iguales.'],
     [/pantalla|vídeo|puertos de la placa/, 'Sigue el recorrido: CPU con gráfica integrada → placa → cable → pantalla, o tarjeta gráfica → cable → pantalla. ¿Qué eslabón falta o qué conectores no coinciden?'],

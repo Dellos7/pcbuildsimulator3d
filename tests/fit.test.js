@@ -1,0 +1,145 @@
+// Encaje físico del 3D: un montaje que la aplicación da por válido no puede
+// tener piezas atravesadas, ni montado ni en la vista despiezada.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from '../vendor/three.module.min.js';
+import { COMPONENTS } from '../js/data/catalog.js';
+import { checkBuild } from '../js/compat.js';
+import { planBuild } from '../js/scene/placement.js';
+
+// Las texturas se dibujan en un canvas; aquí sólo interesa la geometría.
+const ctx2d = new Proxy({}, { get: (t, k) => k in t ? t[k] : () => ({ addColorStop() {}, width: 10, data: new Uint8ClampedArray(4 * 512 * 512) }), set: (t, k, v) => (t[k] = v, true) });
+globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => ctx2d }) };
+const { arrangeTable, createPart } = await import('../js/scene/parts.js');
+
+const TOLERANCE = 0.5;                         // cm: holgura para conectores que sí se insertan
+const by = cat => COMPONENTS.filter(c => c.cat === cat);
+const items = ids => ids.map(compId => ({ compId }));
+const seats = ids => Object.fromEntries(planBuild(items(ids)).parts.map((p, i) => [ids[i] + '#' + i, p.ctx.seat]));
+
+function solids(group) {
+  const boxes = [];
+  (function walk(o) {
+    if (o.userData.isFan) return;              // las palas quedan dentro del marco
+    if (o.isMesh && !['TubeGeometry', 'PlaneGeometry'].includes(o.geometry.type)) boxes.push(new THREE.Box3().setFromObject(o));
+    o.children.forEach(walk);
+  })(group);
+  return boxes;
+}
+// La geometría de una pieza sólo depende de la caja, la placa y su sitio: se
+// calcula una vez y se reutiliza entre montajes para que la prueba sea rápida.
+const cache = new Map();
+function build3d(ids, explode = 0) {
+  const { L, parts } = planBuild(items(ids));
+  const base = parts.filter(p => ['case', 'motherboard'].includes(p.comp.cat)).map(p => p.comp.id).join();
+  const groups = parts.map(({ comp, ctx }) => {
+    const key = [base, comp.id, JSON.stringify({ ...ctx, gpuCable: 0, usedSlots: 0 })].join('|');
+    if (!cache.has(key)) {
+      const g = createPart(comp, L, ctx);
+      arrangeTable([g], L);
+      g.updateMatrixWorld(true);
+      cache.set(key, { boxes: solids(g), dir: g.userData.explode });
+    }
+    const { boxes, dir } = cache.get(key), move = dir.clone().multiplyScalar(explode * 6);
+    const moved = explode ? boxes.map(b => b.clone().translate(move)) : boxes;
+    return { id: comp.id, cat: comp.cat, boxes: moved, all: moved.reduce((u, b) => u.union(b), new THREE.Box3()) };
+  });
+  return { L, groups };
+}
+function overlaps(groups) {
+  const out = [], size = new THREE.Vector3();
+  for (let i = 0; i < groups.length; i++) for (let j = i + 1; j < groups.length; j++) {
+    if (!groups[i].all.intersectsBox(groups[j].all)) continue;
+    let worst = 0;
+    for (const a of groups[i].boxes) for (const b of groups[j].boxes) {
+      if (!a.intersectsBox(b)) continue;
+      a.clone().intersect(b).getSize(size);
+      worst = Math.max(worst, Math.min(size.x, size.y, size.z));
+    }
+    if (worst > TOLERANCE) out.push(groups[i].cat + '×' + groups[j].cat + ' ' + worst.toFixed(2) + ' (' + groups[i].id + ', ' + groups[j].id + ')');
+  }
+  return out;
+}
+
+/** Montajes sin incompatibilidades: cada caja con cada placa y cada refrigeración. */
+function* validBuilds() {
+  for (const box of by('case')) for (const mb of by('motherboard')) {
+    if (!box.specs.formFactors.includes(mb.specs.formFactor)) continue;
+    const cpu = by('cpu').find(c => c.specs.socket === mb.specs.socket && c.specs.igpu);
+    const ram = by('ram').filter(r => r.specs.memType === mb.specs.memType).sort((a, b) => a.specs.heightMm - b.specs.heightMm)[0];
+    const psus = by('psu').filter(p => box.specs.psuForm.includes(p.specs.formFactor) && p.specs.power.eps8 >= mb.specs.eps);
+    const coolers = [null, ...by('cooler')];
+    const gpus = [null, ...by('gpu')];
+    for (const [n, cooler] of coolers.entries()) {
+      // Desfase distinto por caja y placa: así pasan todas las gráficas y fuentes.
+      const turn = n + by('case').indexOf(box) * 5 + by('motherboard').indexOf(mb) * 7;
+      const gpu = gpus[turn % gpus.length], psu = psus[turn % psus.length];
+      const fans = Math.max(0, box.specs.fanMounts - (cooler?.specs.radiator ? cooler.specs.fans : 0));
+      const ids = [box, mb, cpu, cooler, gpu, psu].filter(Boolean).map(c => c.id)
+        .concat(Array(mb.specs.memSlots).fill(ram.id), Array(mb.specs.m2Slots).fill('ssd-sn580-500'),
+          Array(Math.min(box.specs.bays35, 2)).fill('hdd-blue-4t'), Array(Math.min(box.specs.bays25, 2)).fill('ssd-a400-480'),
+          box.specs.bays525 ? ['odd-dvd'] : [], Array(Math.min(fans, 9)).fill('fan-p12'), ['monitor-hdmi']);
+      const wrong = checkBuild({ items: items(ids) }).issues.filter(i => i.level === 'error' && !/potencia|conector|conectores/i.test(i.title));
+      if (!wrong.length) yield ids;
+    }
+  }
+}
+
+const failuresAt = explode => {
+  let n = 0; const failures = new Map(), tried = new Set();
+  for (const ids of validBuilds()) {
+    n++; ids.forEach(id => tried.add(id));
+    for (const [id, seat] of Object.entries(seats(ids))) if (seat !== 'ok') failures.set(ids[0] + ': ' + seat + ' ' + id, ids[1]);
+    const { L, groups } = build3d(ids, explode);
+    if (!explode) for (const g of groups) {    // y todo cabe dentro de la caja (el enchufe asoma)
+      if (['case', 'monitor'].includes(g.cat)) continue;
+      if (g.all.max.x > L.right + 0.05 || g.all.min.x < -0.35 || g.all.max.y > L.box.h - 0.1
+        || g.all.min.y < 0 || g.all.max.z > L.box.d + 0.15 || g.all.min.z < -0.3) failures.set(ids[0] + ': se sale ' + g.id, ids[1]);
+    }
+    for (const o of overlaps(groups.filter(g => g.cat !== 'case'))) failures.set(ids[0] + ': ' + o, ids[1]);
+  }
+  assert.ok(n > 300, 'sólo se han probado ' + n + ' montajes');
+  for (const cat of ['case', 'motherboard', 'cooler', 'gpu', 'psu']) {
+    assert.deepEqual(by(cat).filter(c => !tried.has(c.id)).map(c => c.id), [], 'sin probar en ' + cat);
+  }
+  return [...failures].map(f => f.join(' · '));
+};
+test('Ningún montaje válido tiene piezas atravesadas ni sin sitio', () => assert.deepEqual(failuresAt(0), []));
+test('En la vista despiezada tampoco se atraviesan', () => assert.deepEqual(failuresAt(1), []));
+
+test('En la vista despiezada la placa sale por el lado abierto, no detrás de la bandeja', () => {
+  const { L, groups } = build3d(['case-4000d', 'mb-b650-tomahawk', 'cpu-7600x'], 1);
+  assert.ok(groups[1].all.min.x > L.caseX0 + L.box.w);
+  assert.ok(groups[2].all.min.x > groups[1].all.min.x);
+});
+
+test('Los elementos de la placa no sobresalen de su circuito', () => {
+  for (const mb of by('motherboard')) {
+    const { L, groups } = build3d([mb.id]), b = groups[0].all;
+    assert.ok(b.min.y > L.mb.bottomY - 0.1, mb.name + ' por abajo');
+    assert.ok(b.max.z < L.mb.rearZ + L.mb.d + 0.1, mb.name + ' por el frontal');
+    assert.equal(L.m2Spots.length, mb.specs.m2Slots, mb.name + ' ranuras M.2');
+  }
+});
+
+test('Lo que no coincide queda levantado y lo que no tiene ranura, fuera de la torre', () => {
+  const wrong = ['case-h5flow', 'mb-b650m-k', 'cpu-14900k', 'cool-212', 'ram-ddr3-8', 'ram-fury16-5600', 'ram-fury16-5600', 'odd-dvd', 'exp-capture', 'gpu-4060'];
+  assert.deepEqual(Object.values(seats(wrong)), ['ok', 'ok', 'loose', 'loose', 'loose', 'ok', 'table', 'table', 'table', 'ok']);
+  const { L, groups } = build3d(wrong);
+  for (const g of [groups[6], groups[7], groups[8]]) {
+    assert.ok(g.all.min.x > L.caseX0 + L.box.w && Math.abs(g.all.min.y) < 0.01, g.id);
+  }
+  const right = build3d(['mb-z790a', 'cpu-14900k']).groups[1].all, loose = build3d(['mb-b650m-k', 'cpu-14900k']).groups[1].all;
+  assert.ok(loose.max.x - right.max.x > 0.5);
+});
+
+test('Sin placa base, sus componentes esperan en la mesa; una fuente ATX no entra en Mini-ITX', () => {
+  assert.deepEqual(Object.values(seats(['cpu-7600x', 'ram-fury16-5600', 'gpu-4060', 'ssd-980-500'])), Array(4).fill('table'));
+  assert.equal(seats(['case-nr200', 'psu-cx550'])['psu-cx550#1'], 'table');
+  assert.equal(seats(['case-nr200', 'psu-v850sfx'])['psu-v850sfx#1'], 'ok');
+});
+
+test('Dos módulos de RAM van en las ranuras 2 y 4 de una placa con cuatro', () => {
+  const slots = planBuild(items(['mb-b650-tomahawk', 'ram-fury16-5600', 'ram-fury16-5600'])).parts.map(p => p.ctx.slot);
+  assert.deepEqual(slots.slice(1), [1, 3]);
+});

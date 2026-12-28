@@ -5,10 +5,9 @@
 
 import * as THREE from '../../vendor/three.module.min.js';
 import { OrbitControls } from '../../vendor/OrbitControls.js';
-import { BY_ID } from '../data/catalog.js';
-import { computeLayout, createPart } from './parts.js';
+import { planBuild } from './placement.js';
+import { arrangeTable, createPart } from './parts.js';
 import { studioEnvironment } from './materials.js';
-import { allocateExpansion } from '../data/connectivity.js';
 
 const ACCENT = new THREE.Color('#1d6fe0');
 
@@ -94,41 +93,19 @@ export function initScene(container, hooks = {}) {
     hovered = null;
     hooks.onHover?.(null);
 
-    const comp = id => BY_ID[id];
-    const items = build.items;
-    const caseComp = items.map(i => comp(i.compId)).find(c => c.cat === 'case') || null;
-    const mbComp = items.map(i => comp(i.compId)).find(c => c.cat === 'motherboard') || null;
-    const gpuComp = items.map(i => comp(i.compId)).find(c => c.cat === 'gpu') || null;
-    const L = computeLayout(caseComp, mbComp);
-    const expansions = items.map(i => comp(i.compId)).filter(c => c.cat === 'expansion');
-    const allocation = allocateExpansion(mbComp, gpuComp, expansions);
-
-    // Índices por categoría (para repartir módulos de RAM, discos, ranuras…).
-    const nth = {}, nthKind = {};
-    let slotCursor = gpuComp ? gpuComp.specs.slots : 1;
-
+    const { L, parts: plan } = planBuild(build.items);
     // La caja primero, para que el resto se dibuje encima.
-    const ordered = [...items].sort((a, b) =>
-      (comp(a.compId).cat === 'case' ? -1 : 0) - (comp(b.compId).cat === 'case' ? -1 : 0));
-
-    for (const item of ordered) {
-      const c = comp(item.compId);
-      const index = (nth[c.cat] = (nth[c.cat] ?? -1) + 1);
-      const ctx = { index };
-      if (c.cat === 'storage') {
-        const k = c.specs.kind;
-        ctx.indexByKind = (nthKind[k] = (nthKind[k] ?? -1) + 1);
-      }
-      if (c.cat === 'expansion') ctx.slotIndex = allocation.assignments.get(index)?.index ?? slotCursor++;
-      ctx.build = { case: caseComp, mb: mbComp, gpu: gpuComp };
-      const g = createPart(c, L, ctx);
+    const ordered = [...plan].sort((a, b) => (b.comp.cat === 'case') - (a.comp.cat === 'case'));
+    for (const { item, comp, ctx } of ordered) {
+      const g = createPart(comp, L, ctx);
       g.userData.uid = item.uid;
-      g.userData.name = c.name;
-      g.userData.cat = c.cat;
+      g.userData.name = comp.name;
+      g.userData.cat = comp.cat;
       g.visible = !hidden.has(item.uid);
-      rig.add(g);
       parts.push(g);
     }
+    arrangeTable(parts, L);
+    for (const g of parts) rig.add(g);
 
     // Centramos el montaje sobre el origen para que la órbita sea cómoda.
     rig.position.set(-(L.caseX0 + L.box.w / 2), 0, -L.box.d / 2);
@@ -147,8 +124,9 @@ export function initScene(container, hooks = {}) {
 
   function applyExplode() {
     for (const g of parts) {
-      const dir = g.userData.explode || new THREE.Vector3();
-      g.position.copy(dir).multiplyScalar(explode * 6);
+      g.position.copy(g.userData.explode).multiplyScalar(explode * 6).add(g.userData.base);
+      // Al separar las piezas los cables quedarían colgando en el aire.
+      g.traverse(o => { if (o.userData.isCable) o.visible = explode < 0.02; });
     }
   }
 

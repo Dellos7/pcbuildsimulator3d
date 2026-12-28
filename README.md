@@ -19,7 +19,8 @@ en `index.html`**: hace falta servirla desde un servidor web (aunque sea local).
 
 - **Izquierda:** las piezas, agrupadas por tipo de componente. Cada ficha muestra sus
   características reales (socket, tipo de RAM, longitud, vatios…). El buscador filtra
-  por cualquier dato: `AM5`, `DDR4`, `ATX`, `Noctua`…
+  por cualquier dato: `AM5`, `DDR4`, `ATX`, `Noctua`… Las gráficas
+  se pueden filtrar por VRAM mínima, y los kits de RAM añaden sus dos módulos a la vez.
 - **Centro:** el montaje en 3D. Se arrastra la pieza al centro o se pulsa **+**.
   Las medidas son proporcionales a las reales, así que una gráfica demasiado larga o
   un disipador demasiado alto se ven salir de la caja. Las piezas se dibujan con el
@@ -31,8 +32,16 @@ en `index.html`**: hace falta servirla desde un servidor web (aunque sea local).
   y ver lo que hay detrás), y con la ✕ se quita del todo.
   En el 3D también se puede pinchar directamente sobre una pieza aunque esté dentro de
   la torre: la caja no se lleva el clic.
+- **Lo que no encaja se ve, pero no se dice:** una CPU de otro socket o una RAM de otra
+  generación quedan levantadas sobre su conector, y lo que no tiene sitio (sin ranura
+  libre, sin bahía, una fuente de otro formato…) se queda en la mesa junto a la torre.
+  No aparece ningún mensaje: es el alumno quien tiene que fijarse y preguntarse por qué.
 - **Comprobar compatibilidad:** el simulador *no avisa* mientras se monta. Sólo al
   pulsar el botón se explican, una a una, las incompatibilidades y los avisos.
+  Para poder comprobar hay que haber puesto antes las piezas principales: caja, placa
+  base, procesador, RAM, almacenamiento y fuente. Si falta alguna, se dice cuántas, no
+  cuáles, y se puede pedir una pista sobre la función que está sin cubrir. La gráfica y
+  el disipador no se exigen, para no revelar que ese equipo los necesita.
 - **Guardar / Abrir / Reiniciar:** los montajes se guardan con nombre en el propio
   navegador (localStorage). Además, el montaje en curso se recupera al recargar.
 - **Monitor:** añade una pantalla y elige la salida (placa o gráfica) y el cable
@@ -67,7 +76,9 @@ modificación o explicación breve en directo.
 
 La web no necesita Node para publicarse. Para las pruebas, usa Node.js 24 o superior:
 `npm test` (sin instalar dependencias). Se cubren JSON, persistencia, conexiones
-de pantalla, PCIe y combinaciones CPU/placa/RAM. GitHub Actions ejecuta las pruebas
+de pantalla, PCIe, combinaciones CPU/placa/RAM y el encaje físico: se construyen en 3D
+más de 500 montajes válidos y se comprueba que ninguna pieza atraviese a otra ni se
+salga de la caja, tanto montados como en la vista despiezada. GitHub Actions ejecuta las pruebas
 en cada push o pull request. La revisión visual WebGL se hace en navegador.
 
 ## Estructura de los archivos
@@ -76,7 +87,8 @@ en cada push o pull request. La revisión visual WebGL se hace en navegador.
 |---|---|
 | `js/data/catalog.js` | Catálogo de piezas y sus especificaciones. **Aquí se añaden componentes nuevos.** |
 | `js/compat.js` | Reglas de compatibilidad y estimación de consumo. |
-| `js/scene/parts.js` | Geometría 3D de cada pieza y su posición dentro de la torre. |
+| `js/scene/placement.js` | Sitio de cada pieza dentro de la torre y si llega a encajar, queda levantada o se queda en la mesa. |
+| `js/scene/parts.js` | Geometría 3D de cada pieza. |
 | `js/scene/materials.js` | Materiales y texturas. Se dibujan con canvas al arrancar (circuitos, rejillas, etiquetas), así que no hay ninguna imagen que descargar. |
 | `js/scene/scene.js` | Cámara, luces, reflejos y render. |
 | `js/store.js` | Estado del montaje y guardado en localStorage. |
@@ -95,3 +107,14 @@ partir de las especificaciones.
 Una nueva placa debe declarar también `videoPorts` y `pcieSlots` en sus
 especificaciones o en `js/data/connectivity.js`. Cada ranura indica `size`
 (tamaño físico), `lanes` (ancho eléctrico) e `index` (posición aproximada en 3D).
+
+Otros campos opcionales: en las cajas, `psuPos` (`'top'` o `'front'`; si no se pone, la
+fuente va abajo), `includedFans` (tamaños en mm de los ventiladores de serie),
+`maxGpuLenRad` (longitud de GPU con radiador delante) y `maxGpuSlots` (grosor de GPU); en
+las gráficas, `power.adapter` (cables de 8 pines que necesita su adaptador a 12VHPWR; 4 si
+no se indica); en los disipadores, `towers: 2` si es de doble torre y `stock: true` si
+es el que el fabricante regala con la CPU. Tras añadir una pieza, ejecuta `npm test`: la
+prueba de encaje avisa si choca con algo.
+
+Los kits de RAM están en `RAM_KITS`, al final del mismo archivo. Un kit solo es un atajo del
+menú: añade sus dos módulos, que ocupan dos ranuras y se guardan en el JSON por separado.

@@ -5,7 +5,7 @@
 // para que primero razonen ellos y después contrasten.
 // ---------------------------------------------------------------------------
 
-import { BY_ID } from './data/catalog.js';
+import { BY_ID, adapterCables, keptCaseFans } from './data/catalog.js';
 import { allocateExpansion, describePorts, describeSlots, portLabel } from './data/connectivity.js';
 
 /** Consumo aproximado de cada unidad de almacenamiento, en vatios. */
@@ -41,7 +41,8 @@ export function estimatePower(build) {
   }
   const fans = comps(build, 'fan');
   const cooler = one(build, 'cooler');
-  let fanCount = fans.length + (cooler ? cooler.specs.fans : cpu?.specs.includedCooler ? 1 : 0);
+  const caseFans = keptCaseFans(one(build, 'case'), cooler, fans.length);
+  let fanCount = fans.length + caseFans.length + (cooler ? cooler.specs.fans : cpu?.specs.includedCooler ? 1 : 0);
   if (fanCount) { const w = Math.round(fanCount * 2.5); total += w; rows.push([fanCount + ' ventilador(es)', w]); }
   if (cooler && cooler.specs.radiator) { total += 5; rows.push(['Bomba de la refrigeración líquida', 5]); }
   const odd = one(build, 'optical');
@@ -58,6 +59,20 @@ export function estimatePower(build) {
 export function totalPrice(build) {
   return build.items.reduce((a, i) => a + BY_ID[i.compId].price, 0);
 }
+
+// Piezas sin las que no se puede comprobar el equipo, con la función que cubre
+// cada una (se ofrece como pista sin decir su nombre). La tarjeta gráfica y el
+// disipador NO están a propósito: exigirlos revelaría que esa CPU no lleva
+// gráfica integrada o disipador, y eso es justo lo que hay que descubrir.
+export const MAIN_PARTS = [
+  { cat: 'case', name: 'la caja/torre', clue: 'Nada sujeta ni protege los componentes.' },
+  { cat: 'motherboard', name: 'la placa base', clue: 'Las piezas no tienen dónde conectarse para comunicarse entre sí.' },
+  { cat: 'cpu', name: 'el procesador', clue: 'Nadie ejecuta las instrucciones de los programas.' },
+  { cat: 'ram', name: 'la memoria RAM', clue: 'Los programas en marcha no tienen dónde dejar sus datos mientras trabajan.' },
+  { cat: 'storage', name: 'una unidad de almacenamiento', clue: 'Al apagar el equipo se perdería todo: no hay dónde guardar el sistema operativo ni los archivos.' },
+  { cat: 'psu', name: 'la fuente de alimentación', clue: 'La corriente del enchufe no llega convertida a los componentes.' }
+];
+export const missingMainParts = build => MAIN_PARTS.filter(p => !one(build, p.cat));
 
 /**
  * Comprueba todo el montaje.
@@ -80,14 +95,7 @@ export function checkBuild(build) {
   const power = estimatePower(build);
 
   // ------------------------------------------------------ 1. Piezas que faltan
-  const missing = [];
-  if (!box) missing.push('la caja/torre');
-  if (!mb) missing.push('la placa base');
-  if (!cpu) missing.push('el procesador');
-  if (!rams.length) missing.push('la memoria RAM');
-  if (!storages.length) missing.push('una unidad de almacenamiento');
-  if (!psu) missing.push('la fuente de alimentación');
-  if (!cooler && cpu && !cpu.specs.includedCooler) missing.push('el sistema de refrigeración de la CPU');
+  const missing = missingMainParts(build).map(p => p.name);
   if (missing.length) {
     out.push(issue('warning', 'El montaje está incompleto',
       'Para completar la torre todavía falta ' + missing.join(', ') + '. Añade esas piezas y vuelve a comprobar.'));
@@ -97,9 +105,17 @@ export function checkBuild(build) {
   }
   if (!monitor) out.push(issue('warning', 'Falta una pantalla para utilizar el equipo',
     'La torre puede encender sin monitor, pero para ver la imagen necesitas una pantalla y una conexión de vídeo compatible. Añade un monitor y elige dónde conectarlo.'));
+  if (!cooler && cpu && !cpu.specs.includedCooler) {
+    out.push(issue('error', 'La CPU no tiene refrigeración',
+      cpu.name + ' se vende sin disipador y no has montado ninguno. Se calentaría en segundos y el equipo se apagaría para protegerse.',
+      [cpu.name]));
+  }
+  // El disipador que el fabricante incluye con la CPU basta para ella.
+  const stockCooler = !!(cooler?.specs.stock && cpu?.specs.includedCooler && cooler.specs.sockets.includes(cpu.specs.socket));
   if (cooler && cpu && cpu.specs.includedCooler) {
-    out.push(issue('info', 'Disipador de serie',
-      cpu.name + ' ya incluye disipador, así que ' + cooler.name + ' es opcional (aunque suele refrigerar mejor).',
+    out.push(issue('info', 'Disipador de serie', stockCooler
+      ? cooler.name + ' es suficiente para el uso normal de ' + cpu.name + '. Con cargas largas la CPU puede bajar algo su velocidad turbo.'
+      : cpu.name + ' ya incluye disipador, así que ' + cooler.name + ' es opcional (aunque suele refrigerar mejor).',
       [cpu.name, cooler.name]));
   }
 
@@ -163,6 +179,12 @@ export function checkBuild(build) {
           [cpu.name, ...bad.map(r => r.name)]));
       }
     }
+    if (types.length === 1 && new Set(rams.map(r => r.id)).size > 1) {
+      out.push(issue('warning', 'Los módulos de RAM no son iguales',
+        'Has combinado ' + [...new Set(rams.map(r => r.name))].join(' y ') + '. Pueden funcionar, pero todos irán a la ' +
+        'velocidad del más lento y a veces dan problemas de estabilidad. Lo recomendable es usar módulos idénticos.',
+        [...new Set(rams.map(r => r.name))]));
+    }
     if (rams.length === 1) {
       out.push(issue('warning', 'Sólo hay un módulo de RAM (single channel)',
         'Con un único módulo la memoria trabaja en canal simple y pierdes bastante rendimiento. ' +
@@ -202,7 +224,7 @@ export function checkBuild(build) {
       out.push(issue('ok', 'El disipador encaja en el socket',
         cooler.name + ' incluye anclaje para ' + cpu.specs.socket + '.', [cooler.name, cpu.name]));
     }
-    if (cooler.specs.tdpMax < cpu.specs.tdp) {
+    if (cooler.specs.tdpMax < cpu.specs.tdp && !stockCooler) {
       out.push(issue('warning', 'El disipador se queda corto para esta CPU',
         cpu.name + ' puede disipar hasta ' + cpu.specs.tdp + ' W y ' + cooler.name + ' está pensado para ' +
         cooler.specs.tdpMax + ' W. La CPU se calentará y bajará su frecuencia (throttling).',
@@ -246,6 +268,14 @@ export function checkBuild(build) {
         gpu.name + ' mide ' + gpu.specs.lengthMm + ' mm y en ' + box.name + ' caben ' +
         box.specs.maxGpuLen + ' mm. Chocaría con la jaula de discos o con los ventiladores frontales.',
         [gpu.name, box.name]));
+    } else if (box && cooler?.specs.radiator && gpu.specs.lengthMm > (box.specs.maxGpuLenRad ?? Infinity)) {
+      out.push(issue('error', 'La tarjeta gráfica choca con el radiador',
+        box.name + ' solo admite el radiador en el frontal, y ahí resta espacio: quedan unos ' + box.specs.maxGpuLenRad +
+        ' mm y ' + gpu.name + ' mide ' + gpu.specs.lengthMm + ' mm.', [gpu.name, box.name, cooler.name]));
+    } else if (box && gpu.specs.slots > (box.specs.maxGpuSlots ?? Infinity)) {
+      out.push(issue('error', 'La tarjeta gráfica es demasiado gruesa',
+        gpu.name + ' ocupa ' + gpu.specs.slots + ' ranuras de grosor y en ' + box.name + ' solo caben ' +
+        box.specs.maxGpuSlots + '. No basta con mirar la longitud.', [gpu.name, box.name]));
     } else if (box) {
       out.push(issue('ok', 'La tarjeta gráfica cabe en la caja',
         gpu.specs.lengthMm + ' mm de tarjeta para ' + box.specs.maxGpuLen + ' mm disponibles.',
@@ -351,10 +381,11 @@ export function checkBuild(build) {
     if (gpu && gpu.specs.power) {
       const need = gpu.specs.power;
       if (need.vhpwr && !p.vhpwr) {
-        const equiv = (p.pcie8 || 0) >= 4;
+        const cables = adapterCables(need);
+        const equiv = (p.pcie8 || 0) >= cables;
         out.push(issue(equiv ? 'warning' : 'error', 'Falta el conector de alimentación de la gráfica',
           gpu.name + ' necesita un conector 12VHPWR de 16 pines y ' + psu.name + ' no lo tiene.' +
-          (equiv ? ' Podrías usar el adaptador de 4 × PCIe 8 pines que incluye la tarjeta, pero no es lo ideal.'
+          (equiv ? ' Podrías usar un adaptador desde ' + cables + ' × PCIe 8 pines, pero no es lo ideal.'
                  : ' Además no tiene suficientes conectores PCIe para usar un adaptador.'),
           [gpu.name, psu.name]));
       }
@@ -468,7 +499,11 @@ export function checkBuild(build) {
         'Necesitas ' + used + ' huecos (incluidos los del radiador) y ' + box.name + ' tiene ' +
         box.specs.fanMounts + '.', [box.name]));
     }
-    if (fans.length === 0 && !cooler?.specs.radiator) {
+    const caseFans = keptCaseFans(box, cooler, fans.length);
+    if (caseFans.length) {
+      out.push(issue('ok', 'La caja ya trae ventiladores',
+        box.name + ' aporta ' + caseFans.length + ' ventilador(es) de serie, así que ya hay flujo de aire.', [box.name]));
+    } else if (fans.length === 0 && !cooler?.specs.radiator) {
       out.push(issue('warning', 'No has puesto ventiladores de caja',
         'Sin flujo de aire el calor se acumula dentro de la torre. Lo mínimo razonable es uno delante ' +
         '(entrada) y uno detrás (salida).'));
@@ -476,7 +511,8 @@ export function checkBuild(build) {
   }
 
   // ------------------------------------------- 13. Detalles de configuración
-  if (cpu && mb) {
+  // Sólo tiene sentido hablar de chipset si la CPU entra en esa placa.
+  if (cpu && mb && cpu.specs.socket === mb.specs.socket) {
     const intelK = cpu.brand === 'Intel' && /K$/.test(cpu.name.split(' ')[2] || cpu.name);
     if (intelK && !/^Z/.test(mb.specs.chipset)) {
       out.push(issue('warning', 'No podrás hacer overclock',

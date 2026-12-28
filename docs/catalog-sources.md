@@ -21,6 +21,9 @@ frecuencia.
 | MSI PRO B760M-P DDR4 | HDMI, DisplayPort, VGA | 1 Gbps | [MSI](https://www.msi.com/Motherboard/PRO-B760M-P-DDR4/Specification) |
 | MSI PRO H610M-B DDR4 | HDMI, VGA | 1 Gbps | [MSI](https://www.msi.com/Motherboard/PRO-H610M-B-DDR4/Specification) |
 | ASUS ROG STRIX B760-I GAMING WIFI | HDMI, DisplayPort | 2,5 Gbps | [Manual ASUS](https://dlcdnets.asus.com/pub/ASUS/mb/LGA1700/ROG_STRIX_B760-I_GAMING_WIFI/E21225_ROG_STRIX_B760-I_GAMING_WIFI_UM_WEB_1219.pdf) |
+| ASUS TUF GAMING B650-PLUS WIFI | HDMI, DisplayPort | 2,5 Gbps | [ASUS](https://www.asus.com/motherboards-components/motherboards/tuf-gaming/tuf-gaming-b650-plus-wifi/techspec/) |
+| ASUS TUF GAMING B760-PLUS WIFI D4 (DDR4) | HDMI, DisplayPort | 2,5 Gbps | [ASUS](https://www.asus.com/in/motherboards-components/motherboards/tuf-gaming/tuf-gaming-b760-plus-wifi-d4/techspec/) |
+| ASUS TUF GAMING B760-PLUS WIFI (DDR5) | HDMI, DisplayPort | 2,5 Gbps | [ASUS](https://www.asus.com/motherboards-components/motherboards/tuf-gaming/tuf-gaming-b760-plus-wifi/techspec/) |
 | ASUS H110M-K | VGA, DVI-D | 1 Gbps | [ASUS](https://www.asus.com/sg/motherboards-components/motherboards/prime/h110m-k/techspec/) |
 
 Los cinco monitores son perfiles genéricos educativos con precios orientativos,
@@ -32,3 +35,49 @@ Los precios del catálogo son valores orientativos actualizados con fines
 didácticos para comparar presupuestos en clase. La estimación de potencia
 combina valores orientativos; no es una medición de consumo ni una garantía de
 estabilidad.
+
+## Piezas para equipos de IA local (diciembre de 2026)
+
+| Pieza | Datos contrastados | Fuente |
+|---|---|---|
+| MSI RTX 3060 Ventus 2X 12 GB | 235 mm, 170 W, 1 × 8-pin | [MSI](https://www.msi.com/Graphics-Card/GeForce-RTX-3060-Ventus-2X-12G-OC/Specification) |
+| MSI RTX 4060 Ti Ventus 2X 16 GB | 199 mm, 165 W, 1 × 8-pin | [MSI](https://www.msi.com/Graphics-Card/GeForce-RTX-4060-Ti-VENTUS-2X-BLACK-16G-OC/Specification) |
+| MSI RTX 4070 SUPER Ventus 3X | 308 mm, 220 W, 16 pines | [MSI](https://www.msi.com/Graphics-Card/GeForce-RTX-4070-SUPER-12G-VENTUS-3X-OC/Specification) |
+| MSI RTX 4070 Ti SUPER Ventus 3X | 308 mm, 285 W, 16 pines | [MSI](https://www.msi.com/Graphics-Card/GeForce-RTX-4070-Ti-SUPER-16G-VENTUS-3X-OC/Specification) |
+| Sapphire Pulse RX 7800 XT | 280 mm, 2,5 ranuras, 266 W, 2 × 8-pin | [Sapphire](https://www.sapphiretech.com/en/consumer/pulse-radeon-rx-7800-xt-16g-gddr6) |
+| Sapphire Pulse RX 7900 XT | 313 mm, 3 ranuras, 331 W, 2 × 8-pin | [TechPowerUp](https://techpowerup.com/gpu-specs/sapphire-pulse-rx-7900-xt.b9967) |
+| ASUS TUF RTX 3090 | 300 mm, 2,7 ranuras, 2 × 8-pin | [ASUS](https://www.asus.com/motherboards-components/graphics-cards/tuf-gaming/tuf-rtx3090-24g-gaming/techspec/) |
+| MSI RTX 5090 Ventus 3X | 325 mm, 67 mm de grosor, 575 W, 16 pines | [MSI](https://www.msi.com/Graphics-Card/GeForce-RTX-5090-32G-VENTUS-3X-OC/Specification) |
+| NVIDIA RTX A5000 | 267 mm, 230 W, 1 × 8-pin, 4 × DisplayPort | [NVIDIA](https://www.nvidia.com/content/dam/en-zz/Solutions/products/workstations/nvidia-rtx-a5000-datasheet.pdf) |
+| NVIDIA RTX 4000 Ada | 241 mm, 1 ranura, 130 W, 16 pines | [PNY](https://pny.com/nvidia-rtx-4000-ada), [Puget Systems](https://www.pugetsystems.com/parts/Video-Card/NVIDIA-RTX-4000-Ada-Generation-20GB-PCI-E-15041/) |
+| Intel i5-14500 / i7-14700 | núcleos, frecuencias y potencia turbo | [i5](https://www.intel.com/content/www/us/en/products/sku/236784/specifications.html), [i7](https://www.intel.com/content/www/us/en/products/sku/236781/specifications.html) |
+| AMD Ryzen 7 7700 / 9700X, Ryzen 9 7900 | núcleos, frecuencias, TDP y disipador de serie | [7900](https://www.amd.com/en/products/processors/desktops/ryzen/7000-series/amd-ryzen-9-7900.html), [9700X](https://www.amd.com/en/products/processors/desktops/ryzen/9000-series/amd-ryzen-7-9700X.html) |
+| Lian Li Lancool 216 | medidas, bahías y ventiladores incluidos | [Lian Li](https://lian-li.com/product/lancool-216/) |
+| MSI MAG A750GL / A850GL PCIE5 | conectores | [A750GL](https://www.msi.com/Power-Supply/MAG-A750GL-PCIE5), [A850GL](https://www.msi.com/Power-Supply/MAG-A850GL-PCIE5/Specification) |
+| Corsair RM750e (ATX 3.1) | conector de 16 pines incluido | [Corsair](https://www.corsair.com/ca/en/p/psu/cp-9020295-na/rme-series-rm750e-fully-modular-low-noise-atx-power-supply-cp-9020295-na) |
+| Corsair RM1000x (ATX 3.1) | conectores y fondo | [Corsair](https://www.corsair.com/ww/en/p/CP-9020271-NA) |
+| be quiet! Pure Power 12 M 1200 W | ATX 3.0, 12VHPWR de 600 W, 4 × 8-pin | [be quiet!](https://www.bequiet.com/en/powersupply/4405) |
+
+- Las ranuras de grosor se redondean hacia arriba, porque la ranura parcial tampoco se
+  puede usar.
+- Datos estimados, sin confirmar en la web del fabricante: el espacio para RAM del
+  Peerless Assassin 120 SE, los dos conectores EPS de la fuente de 1200 W, el fondo de la
+  A750GL y el disipador de serie del i7-14700.
+- «GPU máxima con radiador delante» de la Q300L es un cálculo: 360 mm menos el grosor del
+  radiador con sus ventiladores y una pequeña holgura.
+- Los ventiladores de serie solo están indicados en la Lancool 216 y la 4000D. En las demás
+  cajas hay que añadirlos aparte.
+- Los precios de RAM y de gráficas cambian mucho; antes de una actividad de presupuesto
+  conviene revisarlos en `js/data/catalog.js`.
+
+## Vatios de los procesadores
+
+- **Intel:** se usa la potencia turbo máxima que publica el fabricante (por ejemplo,
+  117 W en el i5-12400 y 148 W en el i5-14400), porque es la que deben soportar la fuente
+  y el disipador en los picos. En el i3-6100, anterior a ese dato, se usa el TDP.
+- **AMD:** se usa el TDP publicado. El consumo máximo real (PPT) es algo mayor, así que
+  las cifras de ambas marcas no son del todo comparables.
+
+El disipador de serie se da por bueno para la CPU que lo incluye, aunque su capacidad
+sea menor que el pico turbo: así lo vende el fabricante, y la CPU baja su velocidad si
+hace falta.

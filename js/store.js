@@ -1,5 +1,5 @@
 // Estado y persistencia. La visibilidad no cambia la configuración del equipo.
-import { BY_ID, CAT } from './data/catalog.js';
+import { BY_ID, CAT, KIT_BY_ID } from './data/catalog.js';
 import { validateBuild, emptyVideo, emptyNotes } from './build-file.js';
 
 const CURRENT_KEY = 'pcsim3d.actual';
@@ -24,15 +24,18 @@ export function toggleHidden(id) {
 }
 export function showAll() { hidden.clear(); emit('visibility'); }
 export function countOf(cat) { return build.items.filter(i => BY_ID[i.compId].cat === cat).length; }
-export function canAdd(id) {
+// Un kit de RAM equivale a añadir varios módulos iguales de una vez.
+const expand = id => Object.hasOwn(KIT_BY_ID, id) ? Array(KIT_BY_ID[id].specs.kit.count).fill(KIT_BY_ID[id].specs.kit.compId) : [id];
+export function canAdd(kitOrId) {
+  const ids = expand(kitOrId), id = ids[0];
   if (!Object.hasOwn(BY_ID, id)) return { ok: false, reason: 'Componente desconocido.' };
   const cat = CAT[BY_ID[id].cat];
-  if (countOf(cat.id) >= cat.max) return { ok: false, reason: 'No puedes añadir más de ' + cat.max + ' pieza(s) de «' + cat.name + '». Quita una desde el montaje actual.' };
+  if (countOf(cat.id) + ids.length > cat.max) return { ok: false, reason: 'No puedes añadir más de ' + cat.max + ' pieza(s) de «' + cat.name + '». Quita una desde el montaje actual.' };
   return { ok: true };
 }
 export function add(id) {
   const check = canAdd(id); if (!check.ok) return check;
-  build.items.push({ uid: uid(), compId: id }); emit(); return { ok: true };
+  build.items.push(...expand(id).map(compId => ({ uid: uid(), compId }))); emit(); return { ok: true };
 }
 export function remove(id) { build.items = build.items.filter(i => i.uid !== id); hidden.delete(id); emit(); }
 export function clear() { build = { items: [], video: emptyVideo(), notes: emptyNotes() }; hidden.clear(); emit(); }

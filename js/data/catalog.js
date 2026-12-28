@@ -32,12 +32,16 @@ export const SPEC_FIELDS = {
     ['formFactors', 'Placas admitidas', v => v.join(', ')],
     ['psuForm', 'Formato de fuente', v => v.join(' / ')],
     ['maxGpuLen', 'GPU máxima', v => v + ' mm'],
+    ['maxGpuLenRad', 'GPU máxima con radiador delante', v => v + ' mm'],
+    ['maxGpuSlots', 'Grosor máximo de GPU', v => v + ' ranuras'],
     ['maxCoolerHeight', 'Disipador máximo', v => v + ' mm'],
     ['radiators', 'Radiadores', v => v.length ? v.join(', ') + ' mm' : 'No admite'],
     ['bays35', 'Bahías 3,5"', v => v],
     ['bays25', 'Bahías 2,5"', v => v],
     ['bays525', 'Bahías 5,25"', v => v],
     ['fanMounts', 'Huecos de ventilador', v => v],
+    ['includedFans', 'Ventiladores incluidos', describeFans],
+    ['psuPos', 'Posición de la fuente', v => ({ top: 'Arriba', front: 'En el frontal' })[v]],
     ['dims', 'Medidas (An×Al×Pr)', v => v[0] + ' × ' + v[1] + ' × ' + v[2] + ' cm']
   ],
   motherboard: [
@@ -80,6 +84,7 @@ export const SPEC_FIELDS = {
   ],
   ram: [
     ['memType', 'Tipo', v => v],
+    ['kit', 'Contenido del kit', v => v.count + ' módulos iguales'],
     ['moduleGb', 'Capacidad del módulo', v => v + ' GB'],
     ['speed', 'Velocidad', v => v + ' MHz'],
     ['casLatency', 'Latencia', v => 'CL' + v],
@@ -87,10 +92,10 @@ export const SPEC_FIELDS = {
     ['voltage', 'Voltaje', v => v + ' V']
   ],
   gpu: [
-    ['vramGb', 'Memoria de vídeo', v => v + ' GB'],
+    ['vramGb', 'Memoria de vídeo (VRAM)', v => v + ' GB'],
     ['lengthMm', 'Longitud', v => v + ' mm'],
     ['slots', 'Ranuras que ocupa', v => v],
-    ['tdp', 'Consumo', v => v + ' W'],
+    ['tdp', 'Consumo (TDP)', v => v + ' W'],
     ['pcieVer', 'Interfaz', v => 'PCIe ' + v + ' x16'],
     ['power', 'Conectores de alimentación', v => describePower(v)],
     ['videoPorts', 'Salidas de vídeo', describePorts]
@@ -105,6 +110,7 @@ export const SPEC_FIELDS = {
   psu: [
     ['watts', 'Potencia', v => v + ' W'],
     ['formFactor', 'Formato', v => v],
+    ['atx', 'Norma', v => v],
     ['efficiency', 'Certificación', v => v],
     ['modular', 'Modular', v => v],
     ['depthMm', 'Profundidad', v => v + ' mm'],
@@ -145,6 +151,34 @@ export function describePower(p) {
   return parts.length ? parts.join(' + ') : 'No necesita';
 }
 
+/** Conector de la gráfica en pocas palabras, para verlo sin abrir la ficha. */
+export function shortPower(p) {
+  if (!p) return 'Sin cable';
+  return p.vhpwr ? '12VHPWR' : p.pcie8 + ' × 8-pin';
+}
+
+/**
+ * Cables PCIe de 8 pines que necesita el adaptador a 12VHPWR de una gráfica.
+ * Depende de su consumo: cada cable de 8 pines da hasta 150 W.
+ */
+export const adapterCables = p => p.adapter ?? 4;
+
+function describeFans(sizes) {
+  const count = new Map();
+  for (const mm of sizes) count.set(mm, (count.get(mm) || 0) + 1);
+  return [...count].map(([mm, n]) => n + ' × ' + mm + ' mm').join(' + ');
+}
+
+/**
+ * Ventiladores de serie que siguen puestos. Se pueden quitar, así que ceden su
+ * hueco al radiador y a los ventiladores que añada el alumnado.
+ */
+export function keptCaseFans(box, cooler, addedFans) {
+  const radiatorFans = cooler?.specs.radiator ? cooler.specs.fans : 0;
+  const room = Math.max(0, (box?.specs.fanMounts || 0) - radiatorFans - addedFans);
+  return (box?.specs.includedFans || []).slice(0, room);
+}
+
 export const COMPONENTS = [
   // ------------------------------------------------------------------ CAJAS
   { id: 'case-h5flow', cat: 'case', name: 'NZXT H5 Flow', brand: 'NZXT', price: 89, color: '#e8eaee',
@@ -157,20 +191,23 @@ export const COMPONENTS = [
     specs: { formFactors: ['ATX', 'MicroATX', 'MiniITX'], psuForm: ['ATX'], maxGpuLen: 369, maxCoolerHeight: 190,
              radiators: [240, 280, 360], bays35: 2, bays25: 5, bays525: 0, fanMounts: 5, dims: [23.2, 46.3, 45] } },
   { id: 'case-q300l', cat: 'case', name: 'Cooler Master MasterBox Q300L', brand: 'Cooler Master', price: 52, color: '#cfd4db',
-    specs: { formFactors: ['MicroATX', 'MiniITX'], psuForm: ['ATX'], maxGpuLen: 360, maxCoolerHeight: 159,
+    specs: { formFactors: ['MicroATX', 'MiniITX'], psuForm: ['ATX'], maxGpuLen: 360, maxGpuLenRad: 295, maxCoolerHeight: 159,
              radiators: [240], bays35: 1, bays25: 2, bays525: 0, fanMounts: 4, dims: [23, 38.7, 38.1] } },
   { id: 'case-nr200', cat: 'case', name: 'Cooler Master NR200 (Mini-ITX)', brand: 'Cooler Master', price: 95, color: '#eceff3',
-    specs: { formFactors: ['MiniITX'], psuForm: ['SFX'], maxGpuLen: 330, maxCoolerHeight: 155,
-             radiators: [240], bays35: 0, bays25: 2, bays525: 0, fanMounts: 4, dims: [18, 29.2, 37.6] } },
+    specs: { formFactors: ['MiniITX'], psuForm: ['SFX'], maxGpuLen: 330, maxGpuSlots: 3, maxCoolerHeight: 155,
+             radiators: [240], bays35: 0, bays25: 2, bays525: 0, fanMounts: 4, dims: [18, 29.2, 37.6], psuPos: 'front' } },
   { id: 'case-4000d', cat: 'case', name: 'Corsair 4000D Airflow', brand: 'Corsair', price: 99, color: '#d7dbe2',
     specs: { formFactors: ['ATX', 'MicroATX', 'MiniITX'], psuForm: ['ATX'], maxGpuLen: 360, maxCoolerHeight: 170,
-             radiators: [240, 280, 360], bays35: 2, bays25: 2, bays525: 0, fanMounts: 6, dims: [23, 45.3, 46.6] } },
+             radiators: [240, 280, 360], bays35: 2, bays25: 2, bays525: 0, fanMounts: 6, includedFans: [120, 120], dims: [23, 45.3, 46.6] } },
+  { id: 'case-lancool216', cat: 'case', name: 'Lian Li Lancool 216 (frontal de rejilla)', brand: 'Lian Li', price: 99, color: '#cdd2da',
+    specs: { formFactors: ['ATX', 'MicroATX', 'MiniITX', 'E-ATX'], psuForm: ['ATX'], maxGpuLen: 392, maxCoolerHeight: 180,
+             radiators: [240, 280, 360], bays35: 2, bays25: 4, bays525: 0, fanMounts: 7, includedFans: [140, 160, 160], dims: [23.5, 49.2, 48.1] } },
   { id: 'case-o11evo', cat: 'case', name: 'Lian Li O11 Dynamic EVO', brand: 'Lian Li', price: 169, color: '#f0f2f5',
     specs: { formFactors: ['ATX', 'MicroATX', 'MiniITX', 'E-ATX'], psuForm: ['ATX', 'SFX'], maxGpuLen: 423, maxCoolerHeight: 167,
              radiators: [240, 280, 360], bays35: 2, bays25: 4, bays525: 0, fanMounts: 10, dims: [28.5, 46.5, 46.5] } },
   { id: 'case-basic', cat: 'case', name: 'Torre básica de oficina (con bahía DVD)', brand: 'Genérica', price: 32, color: '#c9ced6',
     specs: { formFactors: ['MicroATX', 'MiniITX'], psuForm: ['ATX'], maxGpuLen: 290, maxCoolerHeight: 150,
-             radiators: [], bays35: 2, bays25: 1, bays525: 2, fanMounts: 2, dims: [19, 41, 40] } },
+             radiators: [], bays35: 2, bays25: 1, bays525: 2, fanMounts: 2, dims: [20.5, 41, 40], psuPos: 'top' } },
 
   // ------------------------------------------------------------ PLACAS BASE
   { id: 'mb-b650m-k', cat: 'motherboard', name: 'ASUS PRIME B650M-K', brand: 'ASUS', price: 119, color: '#1c4a37',
@@ -182,6 +219,9 @@ export const COMPONENTS = [
   { id: 'mb-b650-tomahawk', cat: 'motherboard', name: 'MSI MAG B650 TOMAHAWK WIFI', brand: 'MSI', price: 199, color: '#16303f',
     specs: { socket: 'AM5', chipset: 'B650', formFactor: 'ATX', memType: 'DDR5', memSlots: 4, memMaxSpeed: 6600,
              memMaxGb: 128, m2Slots: 3, sataPorts: 6, pcieX16: 2, pcieSmall: 2, pcieVer: '4.0', eps: 2, lan: '2,5 Gbps', wifi: true } },
+  { id: 'mb-b650-plus', cat: 'motherboard', name: 'ASUS TUF GAMING B650-PLUS WIFI', brand: 'ASUS', price: 175, color: '#22262d',
+    specs: { socket: 'AM5', chipset: 'B650', formFactor: 'ATX', memType: 'DDR5', memSlots: 4, memMaxSpeed: 7600,
+             memMaxGb: 256, m2Slots: 3, sataPorts: 4, pcieVer: '4.0', eps: 1, lan: '2,5 Gbps', wifi: true } },
   { id: 'mb-x670e-plus', cat: 'motherboard', name: 'ASUS TUF GAMING X670E-PLUS', brand: 'ASUS', price: 269, color: '#23272e',
     specs: { socket: 'AM5', chipset: 'X670E', formFactor: 'ATX', memType: 'DDR5', memSlots: 4, memMaxSpeed: 6400,
              memMaxGb: 128, m2Slots: 4, sataPorts: 6, pcieX16: 2, pcieSmall: 1, pcieVer: '5.0', eps: 2, lan: '2,5 Gbps', wifi: true } },
@@ -200,6 +240,12 @@ export const COMPONENTS = [
   { id: 'mb-z690-ud-ddr4', cat: 'motherboard', name: 'Gigabyte Z690 UD DDR4', brand: 'Gigabyte', price: 145, color: '#1e2a36',
     specs: { socket: 'LGA1700', chipset: 'Z690', formFactor: 'ATX', memType: 'DDR4', memSlots: 4, memMaxSpeed: 5333,
              memMaxGb: 128, m2Slots: 3, sataPorts: 6, pcieX16: 2, pcieSmall: 2, pcieVer: '5.0', eps: 2, lan: '2,5 Gbps', wifi: false } },
+  { id: 'mb-b760-plus-d4', cat: 'motherboard', name: 'ASUS TUF GAMING B760-PLUS WIFI D4 (DDR4)', brand: 'ASUS', price: 155, color: '#22262d',
+    specs: { socket: 'LGA1700', chipset: 'B760', formFactor: 'ATX', memType: 'DDR4', memSlots: 4, memMaxSpeed: 5333,
+             memMaxGb: 192, m2Slots: 3, sataPorts: 4, pcieVer: '5.0', eps: 1, lan: '2,5 Gbps', wifi: true } },
+  { id: 'mb-b760-plus', cat: 'motherboard', name: 'ASUS TUF GAMING B760-PLUS WIFI (DDR5)', brand: 'ASUS', price: 165, color: '#22262d',
+    specs: { socket: 'LGA1700', chipset: 'B760', formFactor: 'ATX', memType: 'DDR5', memSlots: 4, memMaxSpeed: 7200,
+             memMaxGb: 192, m2Slots: 3, sataPorts: 4, pcieVer: '5.0', eps: 1, lan: '2,5 Gbps', wifi: true } },
   { id: 'mb-b760m-p', cat: 'motherboard', name: 'MSI PRO B760M-P DDR4', brand: 'MSI', price: 99, color: '#1b3b42',
     specs: { socket: 'LGA1700', chipset: 'B760', formFactor: 'MicroATX', memType: 'DDR4', memSlots: 4, memMaxSpeed: 4800,
              memMaxGb: 128, m2Slots: 2, sataPorts: 4, pcieX16: 1, pcieSmall: 2, pcieVer: '4.0', eps: 1, lan: '1 Gbps', wifi: false } },
@@ -220,9 +266,18 @@ export const COMPONENTS = [
   { id: 'cpu-7600x', cat: 'cpu', name: 'AMD Ryzen 5 7600X', brand: 'AMD', price: 195, color: '#c8cdd6',
     specs: { socket: 'AM5', cores: 6, threads: 12, baseGhz: 4.7, boostGhz: 5.3, tdp: 105, memTypes: ['DDR5'],
              igpu: 'Radeon Graphics (2 CU)', includedCooler: false } },
+  { id: 'cpu-7700', cat: 'cpu', name: 'AMD Ryzen 7 7700', brand: 'AMD', price: 215, color: '#c8cdd6',
+    specs: { socket: 'AM5', cores: 8, threads: 16, baseGhz: 3.8, boostGhz: 5.3, tdp: 65, memTypes: ['DDR5'],
+             igpu: 'Radeon Graphics (2 CU)', includedCooler: true } },
+  { id: 'cpu-9700x', cat: 'cpu', name: 'AMD Ryzen 7 9700X', brand: 'AMD', price: 299, color: '#c8cdd6',
+    specs: { socket: 'AM5', cores: 8, threads: 16, baseGhz: 3.8, boostGhz: 5.5, tdp: 65, memTypes: ['DDR5'],
+             igpu: 'Radeon Graphics (2 CU)', includedCooler: false } },
   { id: 'cpu-7800x3d', cat: 'cpu', name: 'AMD Ryzen 7 7800X3D', brand: 'AMD', price: 379, color: '#c8cdd6',
     specs: { socket: 'AM5', cores: 8, threads: 16, baseGhz: 4.2, boostGhz: 5.0, tdp: 120, memTypes: ['DDR5'],
              igpu: 'Radeon Graphics (2 CU)', includedCooler: false } },
+  { id: 'cpu-7900', cat: 'cpu', name: 'AMD Ryzen 9 7900', brand: 'AMD', price: 335, color: '#c8cdd6',
+    specs: { socket: 'AM5', cores: 12, threads: 24, baseGhz: 3.7, boostGhz: 5.4, tdp: 65, memTypes: ['DDR5'],
+             igpu: 'Radeon Graphics (2 CU)', includedCooler: true } },
   { id: 'cpu-7950x', cat: 'cpu', name: 'AMD Ryzen 9 7950X', brand: 'AMD', price: 489, color: '#c8cdd6',
     specs: { socket: 'AM5', cores: 16, threads: 32, baseGhz: 4.5, boostGhz: 5.7, tdp: 170, memTypes: ['DDR5'],
              igpu: 'Radeon Graphics (2 CU)', includedCooler: false } },
@@ -239,7 +294,7 @@ export const COMPONENTS = [
     specs: { socket: 'AM4', cores: 4, threads: 4, baseGhz: 3.6, boostGhz: 4.0, tdp: 65, memTypes: ['DDR4'],
              igpu: 'Radeon Vega 8', includedCooler: true } },
   { id: 'cpu-12100', cat: 'cpu', name: 'Intel Core i3-12100', brand: 'Intel', price: 105, color: '#b8c4d2',
-    specs: { socket: 'LGA1700', cores: 4, threads: 8, baseGhz: 3.3, boostGhz: 4.3, tdp: 60, memTypes: ['DDR4', 'DDR5'],
+    specs: { socket: 'LGA1700', cores: 4, threads: 8, baseGhz: 3.3, boostGhz: 4.3, tdp: 89, memTypes: ['DDR4', 'DDR5'],
              igpu: 'Intel UHD 730', includedCooler: true } },
   { id: 'cpu-12400', cat: 'cpu', name: 'Intel Core i5-12400', brand: 'Intel', price: 139, color: '#b8c4d2',
     specs: { socket: 'LGA1700', cores: 6, threads: 12, baseGhz: 2.5, boostGhz: 4.4, tdp: 117, memTypes: ['DDR4', 'DDR5'],
@@ -248,8 +303,14 @@ export const COMPONENTS = [
     specs: { socket: 'LGA1700', cores: 10, threads: 16, baseGhz: 2.5, boostGhz: 4.6, tdp: 148, memTypes: ['DDR4', 'DDR5'],
              igpu: null, includedCooler: true } },
   { id: 'cpu-14400', cat: 'cpu', name: 'Intel Core i5-14400', brand: 'Intel', price: 195, color: '#b8c4d2',
-    specs: { socket: 'LGA1700', cores: 10, threads: 16, baseGhz: 2.5, boostGhz: 4.7, tdp: 65, memTypes: ['DDR4', 'DDR5'],
+    specs: { socket: 'LGA1700', cores: 10, threads: 16, baseGhz: 2.5, boostGhz: 4.7, tdp: 148, memTypes: ['DDR4', 'DDR5'],
              igpu: 'Intel UHD 730', includedCooler: true } },
+  { id: 'cpu-14500', cat: 'cpu', name: 'Intel Core i5-14500', brand: 'Intel', price: 235, color: '#b8c4d2',
+    specs: { socket: 'LGA1700', cores: 14, threads: 20, baseGhz: 2.6, boostGhz: 5, tdp: 154, memTypes: ['DDR4', 'DDR5'],
+             igpu: 'Intel UHD 770', includedCooler: true } },
+  { id: 'cpu-14700', cat: 'cpu', name: 'Intel Core i7-14700', brand: 'Intel', price: 345, color: '#b8c4d2',
+    specs: { socket: 'LGA1700', cores: 20, threads: 28, baseGhz: 2.1, boostGhz: 5.4, tdp: 219, memTypes: ['DDR4', 'DDR5'],
+             igpu: 'Intel UHD 770', includedCooler: true } },
   { id: 'cpu-14700k', cat: 'cpu', name: 'Intel Core i7-14700K', brand: 'Intel', price: 369, color: '#b8c4d2',
     specs: { socket: 'LGA1700', cores: 20, threads: 28, baseGhz: 3.4, boostGhz: 5.6, tdp: 253, memTypes: ['DDR4', 'DDR5'],
              igpu: 'Intel UHD 770', includedCooler: false } },
@@ -262,15 +323,17 @@ export const COMPONENTS = [
 
   // ---------------------------------------------------------- REFRIGERACIÓN
   { id: 'cool-wraith', cat: 'cooler', name: 'AMD Wraith Stealth (el que viene con la CPU)', brand: 'AMD', price: 0, color: '#808388',
-    specs: { type: 'Aire', sockets: ['AM4', 'AM5'], heightMm: 54, radiator: null, tdpMax: 65, fans: 1 } },
+    specs: { type: 'Aire', sockets: ['AM4', 'AM5'], heightMm: 54, radiator: null, tdpMax: 65, fans: 1, stock: true } },
   { id: 'cool-laminar', cat: 'cooler', name: 'Intel Laminar RM1 (el que viene con la CPU)', brand: 'Intel', price: 0, color: '#808388',
-    specs: { type: 'Aire', sockets: ['LGA1700'], heightMm: 47, radiator: null, tdpMax: 65, fans: 1 } },
+    specs: { type: 'Aire', sockets: ['LGA1700'], heightMm: 47, radiator: null, tdpMax: 65, fans: 1, stock: true } },
   { id: 'cool-freezer36', cat: 'cooler', name: 'Arctic Freezer 36', brand: 'Arctic', price: 29, color: '#748091',
     specs: { type: 'Aire', sockets: ['AM4', 'AM5', 'LGA1700'], heightMm: 159, radiator: null, tdpMax: 220, fans: 2, ramClearance: 42 } },
   { id: 'cool-212', cat: 'cooler', name: 'Cooler Master Hyper 212 Black', brand: 'Cooler Master', price: 35, color: '#7e8794',
     specs: { type: 'Aire', sockets: ['AM4', 'AM5', 'LGA1700', 'LGA1200', 'LGA1151'], heightMm: 159, radiator: null, tdpMax: 150, fans: 1, ramClearance: 38 } },
   { id: 'cool-nhd15', cat: 'cooler', name: 'Noctua NH-D15 (doble torre)', brand: 'Noctua', price: 109, color: '#8d99a8',
-    specs: { type: 'Aire', sockets: ['AM4', 'AM5', 'LGA1700', 'LGA1200'], heightMm: 165, radiator: null, tdpMax: 250, fans: 2, ramClearance: 32 } },
+    specs: { type: 'Aire', sockets: ['AM4', 'AM5', 'LGA1700', 'LGA1200'], heightMm: 165, radiator: null, tdpMax: 250, fans: 2, towers: 2, ramClearance: 32 } },
+  { id: 'cool-pa120se', cat: 'cooler', name: 'Thermalright Peerless Assassin 120 SE (doble torre)', brand: 'Thermalright', price: 38, color: '#858e9a',
+    specs: { type: 'Aire', sockets: ['AM4', 'AM5', 'LGA1700'], heightMm: 155, radiator: null, tdpMax: 265, fans: 2, towers: 2, ramClearance: 35 } },
   { id: 'cool-nhl9i', cat: 'cooler', name: 'Noctua NH-L9i (perfil bajo)', brand: 'Noctua', price: 49, color: '#8d99a8',
     specs: { type: 'Aire', sockets: ['LGA1700', 'LGA1200'], heightMm: 37, radiator: null, tdpMax: 65, fans: 1 } },
   { id: 'cool-purerock2', cat: 'cooler', name: 'be quiet! Pure Rock 2', brand: 'be quiet!', price: 39, color: '#6f7784',
@@ -287,6 +350,8 @@ export const COMPONENTS = [
     specs: { memType: 'DDR4', moduleGb: 8, speed: 3200, casLatency: 16, heightMm: 34, voltage: 1.35 } },
   { id: 'ram-lpx16-3200', cat: 'ram', name: 'Corsair Vengeance LPX 16 GB DDR4-3200', brand: 'Corsair', price: 36, color: '#2f3b4a',
     specs: { memType: 'DDR4', moduleGb: 16, speed: 3200, casLatency: 16, heightMm: 34, voltage: 1.35 } },
+  { id: 'ram-lpx32-3200', cat: 'ram', name: 'Corsair Vengeance LPX 32 GB DDR4-3200', brand: 'Corsair', price: 70, color: '#2f3b4a',
+    specs: { memType: 'DDR4', moduleGb: 32, speed: 3200, casLatency: 16, heightMm: 34, voltage: 1.35 } },
   { id: 'ram-tz16-3600', cat: 'ram', name: 'G.Skill Trident Z RGB 16 GB DDR4-3600', brand: 'G.Skill', price: 49, color: '#4a4f5c',
     specs: { memType: 'DDR4', moduleGb: 16, speed: 3600, casLatency: 18, heightMm: 44, voltage: 1.35 } },
   { id: 'ram-value8-2666', cat: 'ram', name: 'Kingston ValueRAM 8 GB DDR4-2666', brand: 'Kingston', price: 18, color: '#2b3543',
@@ -309,12 +374,26 @@ export const COMPONENTS = [
     specs: { vramGb: 8, lengthMm: 227, slots: 2, tdp: 115, pcieVer: '4.0', power: { pcie8: 1 } } },
   { id: 'gpu-4060ti', cat: 'gpu', name: 'NVIDIA RTX 4060 Ti 8 GB', brand: 'NVIDIA', price: 399, color: '#383d46',
     specs: { vramGb: 8, lengthMm: 240, slots: 2, tdp: 160, pcieVer: '4.0', power: { pcie8: 1 } } },
+  { id: 'gpu-4060ti-16', cat: 'gpu', name: 'NVIDIA RTX 4060 Ti 16 GB (MSI Ventus 2X)', brand: 'NVIDIA', price: 450, color: '#383d46',
+    specs: { vramGb: 16, lengthMm: 199, slots: 2, tdp: 165, pcieVer: '4.0', power: { pcie8: 1 } } },
+  { id: 'gpu-3060-12', cat: 'gpu', name: 'NVIDIA RTX 3060 12 GB (MSI Ventus 2X)', brand: 'NVIDIA', price: 285, color: '#3e434c',
+    specs: { vramGb: 12, lengthMm: 235, slots: 2, tdp: 170, pcieVer: '4.0', power: { pcie8: 1 } } },
   { id: 'gpu-4070s', cat: 'gpu', name: 'NVIDIA RTX 4070 SUPER (MSI Ventus 3X)', brand: 'NVIDIA', price: 619, color: '#33383f',
-    specs: { vramGb: 12, lengthMm: 308, slots: 3, tdp: 220, pcieVer: '4.0', power: { pcie8: 2 } } },
+    specs: { vramGb: 12, lengthMm: 308, slots: 3, tdp: 220, pcieVer: '4.0', power: { vhpwr: 1, adapter: 2 } } },
+  { id: 'gpu-4070tis', cat: 'gpu', name: 'NVIDIA RTX 4070 Ti SUPER 16 GB (MSI Ventus 3X)', brand: 'NVIDIA', price: 820, color: '#31363d',
+    specs: { vramGb: 16, lengthMm: 308, slots: 3, tdp: 285, pcieVer: '4.0', power: { vhpwr: 1, adapter: 2 } } },
   { id: 'gpu-4080s', cat: 'gpu', name: 'NVIDIA RTX 4080 SUPER', brand: 'NVIDIA', price: 1069, color: '#2e333a',
     specs: { vramGb: 16, lengthMm: 336, slots: 3, tdp: 320, pcieVer: '4.0', power: { vhpwr: 1 } } },
   { id: 'gpu-4090', cat: 'gpu', name: 'NVIDIA RTX 4090 (Gigabyte Gaming OC)', brand: 'NVIDIA', price: 1849, color: '#292d34',
     specs: { vramGb: 24, lengthMm: 340, slots: 4, tdp: 450, pcieVer: '4.0', power: { vhpwr: 1 } } },
+  { id: 'gpu-3090', cat: 'gpu', name: 'NVIDIA RTX 3090 24 GB (ASUS TUF, segunda mano)', brand: 'NVIDIA', price: 850, color: '#2c3138',
+    specs: { vramGb: 24, lengthMm: 300, slots: 3, tdp: 350, pcieVer: '4.0', power: { pcie8: 2 } } },
+  { id: 'gpu-5090', cat: 'gpu', name: 'NVIDIA RTX 5090 32 GB (MSI Ventus 3X)', brand: 'NVIDIA', price: 2500, color: '#262a31',
+    specs: { vramGb: 32, lengthMm: 325, slots: 4, tdp: 575, pcieVer: '5.0', power: { vhpwr: 1 } } },
+  { id: 'gpu-a5000', cat: 'gpu', name: 'NVIDIA RTX A5000 24 GB (estación de trabajo)', brand: 'NVIDIA', price: 1500, color: '#3a4038',
+    specs: { vramGb: 24, lengthMm: 267, slots: 2, tdp: 230, pcieVer: '4.0', power: { pcie8: 1 }, videoPorts: ['DisplayPort'] } },
+  { id: 'gpu-4000ada', cat: 'gpu', name: 'NVIDIA RTX 4000 Ada 20 GB (estación de trabajo)', brand: 'NVIDIA', price: 1400, color: '#3a4038',
+    specs: { vramGb: 20, lengthMm: 241, slots: 1, tdp: 130, pcieVer: '4.0', power: { vhpwr: 1, adapter: 1 }, videoPorts: ['DisplayPort'] } },
   { id: 'gpu-3050', cat: 'gpu', name: 'NVIDIA RTX 3050 6 GB', brand: 'NVIDIA', price: 179, color: '#41464f',
     specs: { vramGb: 6, lengthMm: 170, slots: 2, tdp: 70, pcieVer: '4.0', power: null } },
   { id: 'gpu-1650lp', cat: 'gpu', name: 'NVIDIA GTX 1650 (perfil bajo)', brand: 'NVIDIA', price: 135, color: '#474c55',
@@ -323,6 +402,10 @@ export const COMPONENTS = [
     specs: { vramGb: 8, lengthMm: 200, slots: 2, tdp: 132, pcieVer: '4.0', power: { pcie8: 1 } } },
   { id: 'gpu-7600', cat: 'gpu', name: 'AMD Radeon RX 7600 (Sapphire Pulse)', brand: 'AMD', price: 269, color: '#4a3a3c',
     specs: { vramGb: 8, lengthMm: 240, slots: 2, tdp: 165, pcieVer: '4.0', power: { pcie8: 1 } } },
+  { id: 'gpu-7800xt', cat: 'gpu', name: 'AMD Radeon RX 7800 XT 16 GB (Sapphire Pulse)', brand: 'AMD', price: 489, color: '#46312f',
+    specs: { vramGb: 16, lengthMm: 280, slots: 3, tdp: 266, pcieVer: '4.0', power: { pcie8: 2 } } },
+  { id: 'gpu-7900xt', cat: 'gpu', name: 'AMD Radeon RX 7900 XT 20 GB (Sapphire Pulse)', brand: 'AMD', price: 719, color: '#442c2d',
+    specs: { vramGb: 20, lengthMm: 313, slots: 3, tdp: 331, pcieVer: '4.0', power: { pcie8: 2 } } },
   { id: 'gpu-7900xtx', cat: 'gpu', name: 'AMD Radeon RX 7900 XTX (XFX)', brand: 'AMD', price: 949, color: '#42292b',
     specs: { vramGb: 24, lengthMm: 344, slots: 3, tdp: 355, pcieVer: '4.0', power: { pcie8: 2 } } },
   { id: 'gpu-arc750', cat: 'gpu', name: 'Intel Arc A750', brand: 'Intel', price: 215, color: '#2f3a48',
@@ -331,6 +414,8 @@ export const COMPONENTS = [
   // ----------------------------------------------------------- ALMACENAMIENTO
   { id: 'ssd-990pro-1t', cat: 'storage', name: 'Samsung 990 PRO 1 TB', brand: 'Samsung', price: 99, color: '#28394a',
     specs: { kind: 'nvme', capacityGb: 1000, interface: 'PCIe 4.0 x4 (NVMe)', format: 'M.2 2280', speed: '7450 MB/s' } },
+  { id: 'ssd-990pro-2t', cat: 'storage', name: 'Samsung 990 PRO 2 TB', brand: 'Samsung', price: 169, color: '#28394a',
+    specs: { kind: 'nvme', capacityGb: 2000, interface: 'PCIe 4.0 x4 (NVMe)', format: 'M.2 2280', speed: '7450 MB/s' } },
   { id: 'ssd-sn580-1t', cat: 'storage', name: 'WD Blue SN580 1 TB', brand: 'Western Digital', price: 65, color: '#253952',
     specs: { kind: 'nvme', capacityGb: 1000, interface: 'PCIe 4.0 x4 (NVMe)', format: 'M.2 2280', speed: '4150 MB/s' } },
   { id: 'ssd-sn580-500', cat: 'storage', name: 'WD Blue SN580 500 GB', brand: 'Western Digital', price: 42, color: '#253952',
@@ -341,6 +426,8 @@ export const COMPONENTS = [
     specs: { kind: 'nvme', capacityGb: 2000, interface: 'PCIe 4.0 x4 (NVMe)', format: 'M.2 2280', speed: '7300 MB/s' } },
   { id: 'ssd-kc3000-1t', cat: 'storage', name: 'Kingston KC3000 1 TB', brand: 'Kingston', price: 82, color: '#2b3846',
     specs: { kind: 'nvme', capacityGb: 1000, interface: 'PCIe 4.0 x4 (NVMe)', format: 'M.2 2280', speed: '7000 MB/s' } },
+  { id: 'ssd-kc3000-2t', cat: 'storage', name: 'Kingston KC3000 2 TB', brand: 'Kingston', price: 145, color: '#2b3846',
+    specs: { kind: 'nvme', capacityGb: 2000, interface: 'PCIe 4.0 x4 (NVMe)', format: 'M.2 2280', speed: '7000 MB/s' } },
   { id: 'ssd-mx500-1t', cat: 'storage', name: 'Crucial MX500 1 TB', brand: 'Crucial', price: 72, color: '#455160',
     specs: { kind: 'sata-ssd', capacityGb: 1000, interface: 'SATA III', format: '2,5"', speed: '560 MB/s' } },
   { id: 'ssd-a400-480', cat: 'storage', name: 'Kingston A400 480 GB', brand: 'Kingston', price: 34, color: '#455160',
@@ -351,6 +438,10 @@ export const COMPONENTS = [
     specs: { kind: 'hdd', capacityGb: 4000, interface: 'SATA III', format: '3,5"', speed: '5400 rpm' } },
   { id: 'hdd-ironwolf-4t', cat: 'storage', name: 'Seagate IronWolf 4 TB (NAS 24/7)', brand: 'Seagate', price: 109, color: '#535c66',
     specs: { kind: 'hdd', capacityGb: 4000, interface: 'SATA III', format: '3,5"', speed: '5400 rpm' } },
+  { id: 'hdd-redplus-2t', cat: 'storage', name: 'WD Red Plus 2 TB (NAS 24/7)', brand: 'Western Digital', price: 85, color: '#5a4a4c',
+    specs: { kind: 'hdd', capacityGb: 2000, interface: 'SATA III', format: '3,5"', speed: '5400 rpm' } },
+  { id: 'hdd-ironwolf-8t', cat: 'storage', name: 'Seagate IronWolf 8 TB (NAS 24/7)', brand: 'Seagate', price: 199, color: '#535c66',
+    specs: { kind: 'hdd', capacityGb: 8000, interface: 'SATA III', format: '3,5"', speed: '7200 rpm' } },
 
   // -------------------------------------------------- FUENTES DE ALIMENTACIÓN
   { id: 'psu-generic400', cat: 'psu', name: 'Fuente genérica 400 W (sin certificar)', brand: 'Genérica', price: 19, color: '#4b5058',
@@ -369,11 +460,23 @@ export const COMPONENTS = [
     specs: { watts: 650, formFactor: 'ATX', efficiency: '80 PLUS Gold', modular: 'Sí (total)', depthMm: 140, sata: 6,
              power: { eps8: 2, pcie8: 4 } } },
   { id: 'psu-rm750e', cat: 'psu', name: 'Corsair RM750e', brand: 'Corsair', price: 109, color: '#33383f',
-    specs: { watts: 750, formFactor: 'ATX', efficiency: '80 PLUS Gold', modular: 'Sí (total)', depthMm: 140, sata: 8,
-             power: { eps8: 2, pcie8: 4 } } },
+    specs: { watts: 750, formFactor: 'ATX', atx: 'ATX 3.1', efficiency: '80 PLUS Gold', modular: 'Sí (total)', depthMm: 140, sata: 8,
+             power: { eps8: 2, pcie8: 4, vhpwr: 1 } } },
+  { id: 'psu-a750gl', cat: 'psu', name: 'MSI MAG A750GL PCIE5 750 W', brand: 'MSI', price: 99, color: '#30353c',
+    specs: { watts: 750, formFactor: 'ATX', atx: 'ATX 3.0', efficiency: '80 PLUS Gold', modular: 'Sí (total)', depthMm: 140, sata: 8,
+             power: { eps8: 2, pcie8: 3, vhpwr: 1 } } },
+  { id: 'psu-a850gl', cat: 'psu', name: 'MSI MAG A850GL PCIE5 850 W', brand: 'MSI', price: 119, color: '#30353c',
+    specs: { watts: 850, formFactor: 'ATX', atx: 'ATX 3.0', efficiency: '80 PLUS Gold', modular: 'Sí (total)', depthMm: 140, sata: 8,
+             power: { eps8: 2, pcie8: 4, vhpwr: 1 } } },
   { id: 'psu-a1000g', cat: 'psu', name: 'MSI MPG A1000G PCIE5', brand: 'MSI', price: 175, color: '#2d323a',
-    specs: { watts: 1000, formFactor: 'ATX', efficiency: '80 PLUS Gold', modular: 'Sí (total)', depthMm: 160, sata: 10,
+    specs: { watts: 1000, formFactor: 'ATX', atx: 'ATX 3.0', efficiency: '80 PLUS Gold', modular: 'Sí (total)', depthMm: 160, sata: 10,
              power: { eps8: 2, pcie8: 6, vhpwr: 1 } } },
+  { id: 'psu-rm1000x', cat: 'psu', name: 'Corsair RM1000x 1000 W (ATX 3.1)', brand: 'Corsair', price: 189, color: '#30353c',
+    specs: { watts: 1000, formFactor: 'ATX', atx: 'ATX 3.1', efficiency: '80 PLUS Gold', modular: 'Sí (total)', depthMm: 160, sata: 12,
+             power: { eps8: 2, pcie8: 4, vhpwr: 1 } } },
+  { id: 'psu-pp12m-1200', cat: 'psu', name: 'be quiet! Pure Power 12 M 1200 W', brand: 'be quiet!', price: 195, color: '#30353c',
+    specs: { watts: 1200, formFactor: 'ATX', atx: 'ATX 3.0', efficiency: '80 PLUS Gold', modular: 'Sí (total)', depthMm: 160, sata: 6,
+             power: { eps8: 2, pcie8: 4, vhpwr: 1 } } },
   { id: 'psu-v850sfx', cat: 'psu', name: 'Cooler Master V850 SFX Gold', brand: 'Cooler Master', price: 155, color: '#383d45',
     specs: { watts: 850, formFactor: 'SFX', efficiency: '80 PLUS Gold', modular: 'Sí (total)', depthMm: 100, sata: 6,
              power: { eps8: 2, pcie8: 4, vhpwr: 1 } } },
@@ -431,6 +534,19 @@ for (const c of COMPONENTS) {
 
 export const BY_ID = Object.fromEntries(COMPONENTS.map(c => [c.id, c]));
 
+// Kits de RAM: un solo clic coloca los dos módulos, que siguen siendo piezas
+// independientes (cada uno ocupa su ranura y así se guardan en el JSON).
+const kit = (id, compId, count = 2) => {
+  const m = BY_ID[compId], gb = m.specs.moduleGb;
+  return { ...m, id, name: 'Kit ' + gb * count + ' GB (' + count + ' × ' + gb + ' GB) ' + m.name.replace(' ' + gb + ' GB', ''),
+    price: m.price * count, specs: { ...m.specs, kit: { compId, count } } };
+};
+export const RAM_KITS = [
+  kit('kit-ddr4-32', 'ram-lpx16-3200'), kit('kit-ddr4-64', 'ram-lpx32-3200'),
+  kit('kit-ddr5-32', 'ram-fury16-5600'), kit('kit-ddr5-64', 'ram-veng32-6000')
+];
+export const KIT_BY_ID = Object.fromEntries(RAM_KITS.map(k => [k.id, k]));
+
 /** Texto corto que resume la pieza (se muestra bajo el nombre en el menú). */
 export function shortSummary(c) {
   const s = c.specs;
@@ -439,8 +555,8 @@ export function shortSummary(c) {
     case 'motherboard': return s.socket + ' · ' + s.chipset + ' · ' + s.memType + ' · ' + s.formFactor;
     case 'cpu': return s.socket + ' · ' + s.cores + ' núcleos · ' + s.tdp + ' W';
     case 'cooler': return s.type + ' · hasta ' + s.tdpMax + ' W';
-    case 'ram': return s.memType + ' · ' + s.moduleGb + ' GB · ' + s.speed + ' MHz';
-    case 'gpu': return s.vramGb + ' GB · ' + s.lengthMm + ' mm · ' + s.tdp + ' W';
+    case 'ram': return s.kit ? s.memType + ' · ' + s.kit.count + ' × ' + s.moduleGb + ' GB · ' + s.speed + ' MHz' : s.memType + ' · ' + s.moduleGb + ' GB · ' + s.speed + ' MHz';
+    case 'gpu': return s.vramGb + ' GB VRAM · ' + s.lengthMm + ' mm · ' + s.tdp + ' W';
     case 'storage': return KIND_LABEL[s.kind] + ' · ' + s.format;
     case 'psu': return s.watts + ' W · ' + s.efficiency;
     case 'fan': return s.sizeMm + ' mm' + (s.rgb ? ' · RGB' : '');

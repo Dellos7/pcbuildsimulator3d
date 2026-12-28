@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkBuild, estimatePower, totalPrice } from '../js/compat.js';
+import { checkBuild, estimatePower, missingMainParts, totalPrice } from '../js/compat.js';
+import { learningHint } from '../js/learning.js';
 import { COMPONENTS, BY_ID } from '../js/data/catalog.js';
 import { allocateExpansion } from '../js/data/connectivity.js';
 const build = (ids, video = { source: 'motherboard', port: 'HDMI' }) => ({ items: ids.map(compId => ({ compId })), video });
@@ -61,4 +62,40 @@ test('Avisa de fuente sin certificar, detecta discos iguales para RAID 1 y valid
   assert.equal(has(server, 'Unidades iguales aptas para RAID 1', 'info'), true);
   const oversized = build(['case-q300l', 'mb-b550m-pro', 'cpu-5600g', 'ram-lpx8-3200', 'ram-lpx8-3200', 'ssd-sn580-500', 'psu-a1000g', 'fan-p12', 'monitor-hdmi']);
   assert.equal(has(oversized, 'Fuente sobredimensionada para este equipo', 'info'), true);
+});
+test('La comprobación exige las piezas principales, pero no revela que falten gráfica o disipador', () => {
+  const main = ['case-h5flow', 'mb-h610m', 'cpu-13400f', 'ram-lpx8-3200', 'ssd-mx500-1t', 'psu-cx550'];
+  assert.equal(missingMainParts(build([])).length, 6);
+  main.forEach((_, i) => assert.equal(missingMainParts(build(main.filter((_, n) => n !== i))).length, 1));
+  assert.deepEqual(missingMainParts(build(main)), []);
+  assert.equal(has(build(main), 'No hay salida de vídeo', 'error'), true);
+  for (const p of missingMainParts(build([]))) assert.doesNotMatch(p.clue, /\b(caja|torre|placa|procesador|CPU|RAM|discos?|SSD|fuente)\b/i);
+});
+test('Una CPU sin disipador de serie y sin refrigeración es un error', () => {
+  assert.equal(has(build(['cpu-7600x']), 'La CPU no tiene refrigeración', 'error'), true);
+  assert.equal(has(build(['cpu-7600']), 'La CPU no tiene refrigeración'), false);
+});
+test('El disipador de serie basta para su CPU, pero no para una que se vende sin él', () => {
+  const short = 'El disipador se queda corto para esta CPU';
+  for (const cpu of ['cpu-12100', 'cpu-12400', 'cpu-13400f', 'cpu-14400']) assert.equal(has(build([cpu, 'cool-laminar']), short), false, cpu);
+  assert.equal(has(build(['cpu-14900k', 'cool-laminar']), short, 'warning'), true);
+});
+test('Avisa de módulos de RAM distintos sin repetirlo si ya mezclan generaciones', () => {
+  const title = 'Los módulos de RAM no son iguales';
+  assert.equal(has(build(['ram-lpx8-3200', 'ram-tz16-3600']), title, 'warning'), true);
+  assert.equal(has(build(['ram-lpx8-3200', 'ram-lpx8-3200']), title), false);
+  assert.equal(has(build(['ram-lpx8-3200', 'ram-ddr3-8']), title), false);
+});
+test('El consejo de overclock sólo aparece si la CPU entra en la placa', () => {
+  assert.equal(has(build(['cpu-14900k', 'mb-b650m-k']), 'No podrás hacer overclock'), false);
+  assert.equal(has(build(['cpu-14900k', 'mb-b760m-p']), 'No podrás hacer overclock', 'warning'), true);
+});
+test('Cada pista habla del problema que acompaña', () => {
+  for (const [title, expected] of [
+    ['El disipador choca con los módulos de RAM', /altura/], ['La fuente no encaja en la caja', /formato/],
+    ['Faltan conectores PCIe para la gráfica', /cables desde la fuente/], ['Falta el conector de alimentación de la gráfica', /cables desde la fuente/],
+    ['El disipador se queda corto para esta CPU', /disipar/], ['La CPU no tiene refrigeración', /disipador de serie/],
+    ['No hay ranuras PCIe suficientes', /ranuras libres/], ['La RAM no es del tipo que admite la placa', /generación DDR/],
+    ['El procesador no encaja en el socket de la placa', /mismo socket/], ['La fuente no da la potencia necesaria', /vatios suficientes/]
+  ]) assert.match(learningHint(title), expected, title);
 });

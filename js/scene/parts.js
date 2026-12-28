@@ -1,14 +1,7 @@
 // ---------------------------------------------------------------------------
 // Construcción de las piezas 3D y colocación dentro de la torre.
 //
-// Sistema de coordenadas (1 unidad = 1 cm), mirando la torre desde el lado
-// abierto (el del panel transparente):
-//   X → hacia el panel lateral abierto. La bandeja de la placa base está en
-//       X = 0 y el PCB de la placa en X = 0,8. Todo lo que "sobresale" de la
-//       placa (disipador, RAM, gráfica) crece en +X.
-//   Y → altura. Y = 0 es el suelo de la caja.
-//   Z → profundidad. Z = 0 es la parte trasera (donde están los puertos) y
-//       Z = profundidad de la caja es el frontal.
+// El sistema de coordenadas y el sitio de cada pieza están en placement.js.
 //
 // Las medidas se toman de las especificaciones reales del catálogo, así que
 // una gráfica demasiado larga o un disipador demasiado alto SE VEN salir de
@@ -21,11 +14,7 @@
 import * as THREE from '../../vendor/three.module.min.js';
 import * as M from './materials.js';
 import { describePorts } from '../data/connectivity.js';
-
-const DEFAULT_CASE = { w: 22, h: 45, d: 45 };
-const CASE_X0 = -2.5;          // cara interior del lateral por donde van los cables
-const MB_PCB_X = 0.8;          // superficie de la placa base
-const MB_REAR_Z = 1.6;         // borde trasero de la placa base
+import { MB_PCB_X, fanDepth, psuSize } from './placement.js';
 
 // Un toque del color de la marca ayuda a distinguir las piezas de un vistazo.
 const BRAND_COLOR = {
@@ -45,74 +34,6 @@ function shade(hex, f) {
   const n = parseInt(hex.slice(1), 16);
   const ch = i => Math.round(((n >> (16 - i * 8)) & 255) * f);
   return 'rgb(' + ch(0) + ',' + ch(1) + ',' + ch(2) + ')';
-}
-
-const MB_SIZE = {
-  'E-ATX':    { h: 33.0, d: 27.2 },
-  'ATX':      { h: 30.5, d: 24.4 },
-  'MicroATX': { h: 24.4, d: 24.4 },
-  'MiniITX':  { h: 17.0, d: 17.0 }
-};
-
-/**
- * Calcula los puntos de anclaje del montaje a partir de la caja y la placa.
- *
- * Las alturas siguen el estándar ATX, que es lo que hace que todo encaje:
- * el panel de puertos ocupa la parte alta del canto trasero y las ranuras de
- * expansión van JUSTO DEBAJO, separadas 20,32 mm (una pulgada de cada cinco).
- * Por eso la gráfica queda por debajo de la memoria y no la atraviesa.
- */
-export function computeLayout(caseComp, mbComp) {
-  const d = caseComp ? caseComp.specs.dims : [DEFAULT_CASE.w, DEFAULT_CASE.h, DEFAULT_CASE.d];
-  const box = { w: d[0], h: d[1], d: d[2] };
-  const mb = MB_SIZE[mbComp ? mbComp.specs.formFactor : 'MicroATX'];
-  const mbTopY = box.h - 4.5;
-
-  // Las torres antiguas (con bahía de DVD) y las cajas pequeñas llevan la
-  // fuente arriba; las modernas, abajo. Importa: si no, en una caja baja la
-  // fuente queda justo donde tiene que ir la tarjeta gráfica.
-  const psuTop = box.h < 38 || (caseComp && caseComp.specs.bays525 > 0);
-
-  const ioH = mb.h >= 24 ? 15.9 : 12.6;        // apertura de puertos traseros
-  const ioTopY = mbTopY - 1.5;
-  const slot0 = ioTopY - ioH - 0.95;           // centro de la primera ranura PCIe
-  const slotY = i => slot0 - i * 2.03;
-
-  // Hueco del ventilador trasero: siempre a la derecha del panel de puertos
-  // de la placa base para que nunca se solapen los recortes de la chapa.
-  const ioRight = MB_PCB_X + 2.2 + 2.4;
-  const fanAvailW = (CASE_X0 + box.w - 0.7) - (ioRight + 0.6);
-  const fanR = Math.max(2.5, Math.min(5.6, fanAvailW / 2));
-  const fanX = ioRight + 0.6 + fanAvailW / 2;
-  const fanYMin = slot0 + 1.3 + fanR;
-  const fanYMax = box.h - 1.0 - fanR;
-  const fanY = fanYMin <= fanYMax
-    ? Math.max(fanYMin, Math.min(fanYMax, ioTopY - fanR - 0.3))
-    : (fanYMin + fanYMax) / 2;
-
-  return {
-    box,
-    caseX0: CASE_X0,
-    caseCenterX: CASE_X0 + box.w / 2,
-    hasCase: !!caseComp,
-    psuTop,
-    opticalY: psuTop ? box.h - 14.6 : box.h - 9.5,
-    mb: { ...mb, topY: mbTopY, bottomY: mbTopY - mb.h, rearZ: MB_REAR_Z, pcbX: MB_PCB_X },
-    io: { h: ioH, topY: ioTopY, centerY: ioTopY - ioH / 2 },
-    rearFan: { x: fanX, y: fanY, r: fanR },
-    cpu: { x: MB_PCB_X, y: mbTopY - 7.4, z: MB_REAR_Z + 5.8 },
-    // Memoria: cuatro ranuras por delante del zócalo, con el módulo hacia arriba.
-    ramZ: i => MB_REAR_Z + 13.9 + i * 1.02,
-    ramTopY: mbTopY - 1.5,
-    ramLen: 13.3,
-    // Ranuras de expansión: la carta apoya su borde a 6 mm por encima del centro.
-    slotY,
-    cardY: i => slotY(i) + 0.6,
-    slotCount: Math.max(1, Math.min(7, Math.floor((slot0 - (mbTopY - mb.h) - 0.6) / 2.03) + 1)),
-    // Ranuras M.2: la primera entre el zócalo y la PCIe x16; las demás, entre ranuras.
-    m2Y: i => (i === 0 ? slot0 + 1.9 : slot0 - (2 * i - 1) * 1.015),
-    m2Z: MB_REAR_Z + 3.4
-  };
 }
 
 // ------------------------------------------------------------------ materiales
@@ -235,8 +156,39 @@ function cable(g, points, radius, color) {
   const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 30, radius, 8, false),
     rubber(color, { rough: 0.85 }));
   m.castShadow = true;
+  m.userData.isCable = true;                   // se esconden en la vista despiezada
   g.add(m);
   return m;
+}
+
+/**
+ * Mete todo el contenido de `g` en un grupo que pivota sobre `point`: así se
+ * levanta o se inclina una pieza que no llega a entrar en su conector.
+ */
+function pivotAbout(g, point, lift, rotation) {
+  const pivot = new THREE.Group(), holder = new THREE.Group();
+  holder.add(...g.children);
+  holder.position.set(-point[0], -point[1], -point[2]);
+  pivot.add(holder);
+  pivot.position.set(point[0] + lift, point[1], point[2]);
+  pivot.rotation.set(...rotation);
+  g.add(pivot);
+}
+
+/** Subgrupo situado en una ranura M.2: el origen es el conector y crece en +Z. */
+function m2Group(g, spot) {
+  const m = new THREE.Group();
+  m.position.set(MB_PCB_X + spot.lift, spot.y, spot.z);
+  if (spot.vertical) m.rotation.x = Math.PI / 2;
+  g.add(m);
+  return m;
+}
+
+/** Coloca un ventilador en su hueco: los del techo y el suelo van tumbados. */
+function mountFan(fan, { side, x, y, z }) {
+  if (side === 'top' || side === 'bottom') fan.rotation.x = Math.PI / 2;
+  fan.position.set(x, y, z);
+  return fan;
 }
 
 // ------------------------------------------------------------- ventiladores
@@ -277,7 +229,7 @@ function bladeGeometry(r0, r1, sweep, span, pitch) {
 function fanMesh(size, opts = {}) {
   const g = new THREE.Group();
   const r = size / 2;
-  const depth = Math.max(1.6, size * 0.21);
+  const depth = fanDepth(size);
   const frameCol = opts.frame || '#24282e';
   const bladeCol = opts.blade || '#31363d';
 
@@ -350,7 +302,7 @@ function finStack(g, x0, x1, y, z, height, depthZ, color) {
 const builders = {
 
   // ------------------------------------------------------------------ CAJA
-  case(c, L) {
+  case(c, L, ctx) {
     const g = new THREE.Group();
     const { w, h, d } = L.box;
     const x0 = L.caseX0, x1 = x0 + w, cx = x0 + w / 2;
@@ -361,7 +313,7 @@ const builders = {
 
     // Suelo con la rejilla de la fuente, y patas de goma.
     panel(g, 'y', [cx, t / 2, d / 2], w, d, t, chassis(),
-      [{ x: x0 + 8.5, z: 9, w: 13, h: 12 }]);
+      L.psuPos === 'bottom' ? [{ x: L.psu.x + 7.5, z: 7.5, w: 13, h: 12 }] : []);
     panel(g, 'y', [cx, 0.1, d / 2], w, d, 0.06, steel('#3b4048', { alphaMap: M.honeycombAlpha(0.3) }),
       [], 0.2);
     for (const [fx, fz] of [[x0 + 2, 3], [x1 - 2, 3], [x0 + 2, d - 3], [x1 - 2, d - 3]]) {
@@ -383,18 +335,23 @@ const builders = {
     const ioHoleY = Math.max(ioHoleH / 2 + 0.6, Math.min(h - ioHoleH / 2 - 0.6, L.io.centerY));
     const ioBottom = ioHoleY - ioHoleH / 2;
     const slots = [];
-    for (let i = 0; i < L.slotCount; i++) {
+    const slotFloor = L.psuPos === 'bottom' ? L.psu.y + psuSize('ATX').h + 0.1 : 0.5;
+    for (let i = 0; i < L.caseSlots; i++) {
       const sy = L.slotY(i) - 0.35;
-      if (sy - 0.925 > 0.5 && sy + 0.925 < ioBottom - 0.15) {
-        slots.push({ x: MB_PCB_X + 6.3, y: sy, w: 11.6, h: 1.85, round: 0.2 });
+      if (sy - 0.925 > slotFloor && sy + 0.925 < ioBottom - 0.15) {
+        slots.push({ index: i, x: MB_PCB_X + 6.3, y: sy, w: 11.6, h: 1.85, round: 0.2 });
       }
     }
     const rearCutouts = [
       { x: MB_PCB_X + 2.2, y: ioHoleY, w: 4.8, h: ioHoleH, round: 0.3 },
       ...slots
     ];
+    // Hueco de la fuente: por él asoman su enchufe y su interruptor.
+    if (L.psuPos !== 'front') {
+      rearCutouts.push({ x: L.psu.x + 7.5, y: L.psu.y + 4.3, w: 14.4, h: 8.0, round: 0.2 });
+    }
     const rf = L.rearFan;
-    const fanFits = rf.x - rf.r > MB_PCB_X + 4.7 && rf.x + rf.r < x1 - 0.4
+    const fanFits = rf && rf.x - rf.r > MB_PCB_X + 4.7 && rf.x + rf.r < x1 - 0.4
                  && rf.y - rf.r > (slots[0] ? slots[0].y + 1.05 : 0.6)
                  && rf.y + rf.r < h - 0.5;
     if (fanFits) rearCutouts.push({ x: rf.x, y: rf.y, r: rf.r });
@@ -404,7 +361,8 @@ const builders = {
       panel(g, 'z', [rf.x, rf.y, t + 0.06], grille, grille, 0.06,
         steel('#454b54', { alphaMap: M.honeycombAlpha(0.32) }), [{ x: rf.x, y: rf.y, r: 0.8 }], 0.4);
     }
-    for (const sl of slots) {                         // tapas ciegas de las ranuras
+    for (const sl of slots) {                         // tapas ciegas de las ranuras libres
+      if (ctx.usedSlots?.has(sl.index)) continue;
       bx(g, sl.x - sl.w / 2, sl.y - 0.9, 0.05, sl.w, 1.8, 0.12, steel('#6f7784'), { radius: 0.15 });
     }
 
@@ -422,14 +380,42 @@ const builders = {
 
     // Frontal: marco con una gran ventana tapada por chapa perforada. Si la caja
     // tiene bahías de 5,25", la rejilla se interrumpe para dejar salir la unidad.
+    const hasBay = c.specs.bays525 > 0, lowBay = hasBay && L.psuPos !== 'top';
     const bayY = L.opticalY + 2.1;
-    const bays = c.specs.bays525 > 0 ? [{ x: cx, y: bayY, w: 15.2, h: 4.4, round: 0.2 }] : [];
+    const bay = { x: cx, y: bayY, w: 15.2, h: 4.4, round: 0.2 };
+    const winY0 = lowBay ? bayY + 2.9 : 2.5, winY1 = h - 4.5;
+    const winY = (winY0 + winY1) / 2, winH = winY1 - winY0;
     panel(g, 'z', [cx, h / 2, d - 0.4], w, h, 0.5, plastic(shade(col, 0.72)),
-      [{ x: cx, y: h / 2 - 1, w: w - 3.4, h: h - 7, round: 0.8 }], 0.6);
-    panel(g, 'z', [cx, h / 2 - 1, d - 0.85], w - 3.4, h - 7, 0.1,
-      steel('#3f444c', { alphaMap: M.meshAlpha(0.28) }), bays, 0.6);
-    if (bays.length) {   // tapa ciega: queda a la vista si no hay unidad óptica
-      bx(g, cx - 7.5, bayY - 2.1, d - 1.5, 15.0, 4.2, 0.3, plastic(shade(col, 0.72)), { radius: 0.15 });
+      [{ x: cx, y: winY, w: w - 3.4, h: winH, round: 0.8 }, ...(lowBay ? [bay] : [])], 0.6);
+    panel(g, 'z', [cx, winY, d - 0.85], w - 3.4, winH, 0.1,
+      steel('#3f444c', { alphaMap: M.meshAlpha(0.28) }), hasBay && !lowBay ? [bay] : [], 0.6);
+    if (hasBay && !ctx.optical) {   // tapa ciega: sólo si no hay unidad óptica
+      bx(g, cx - 7.5, bayY - 2.1, d - 0.7, 15.0, 4.2, 0.3, plastic(shade(col, 0.72)), { radius: 0.15 });
+    }
+
+    // Jaula de los discos de 3,5": una balda por bahía y, hacia el cristal, sólo
+    // dos montantes para que el disco quede a la vista.
+    if (c.specs.bays35 > 0) {
+      const dr = L.drive, cageH = c.specs.bays35 * 3.0 - 0.2;
+      for (const [sx, sz, sd] of [[dr.x - 0.2, 0.6, 13.4], [dr.x + 10.3, 0.6, 0.8], [dr.x + 10.3, 13.2, 0.8]]) {
+        bx(g, sx, dr.y0 - 0.25, dr.z + sz, 0.1, cageH, sd, steel('#555c66'), { radius: 0.03 });
+      }
+      for (let i = 0; i < c.specs.bays35; i++) {
+        bx(g, dr.x - 0.2, dr.y(i) - 0.25, dr.z + 0.6, 10.6, 0.1, 13.4, steel('#555c66'), { radius: 0.03 });
+      }
+    }
+
+    // Cajas Mini-ITX: la fuente va delante y un alargador saca el enchufe atrás.
+    if (L.psuPos === 'front') {
+      bx(g, L.right - 3.4, 0.7, -0.15, 2.6, 2.0, 0.5, plastic('#14171b'), { radius: 0.1 });
+    }
+
+    // Ventiladores de serie: forman parte de la caja.
+    for (const { sizeMm, mount } of ctx.fans || []) {
+      const f = new THREE.Group();
+      f.add(fanMesh(sizeMm / 10, { frame: '#23272d', blade: '#4a515b', hub: '#1b1e23' }));
+      f.userData.caseFan = true;
+      g.add(mountFan(f, mount));
     }
 
     // Frontal de conexiones: botón de encendido, USB y jack.
@@ -496,19 +482,19 @@ const builders = {
     lever.position.set(X + 0.7, cy - 3.4, cz);
     g.add(lever);
 
-    // Disipadores de fases (VRM): aletas encima y detrás del zócalo.
-    bx(g, X, topY - 4.6, rearZ + 0.8, 1.1, 4.0, 7.5, alu('#6e7681', { rough: 0.35 }), { radius: 0.15 });
-    finStack(g, X + 0.3, X + 1.0, topY - 2.6, rearZ + 4.5, 3.4, 7.0, '#8a929c');
-    bx(g, X, cy - 1.0, rearZ + 0.6, 1.1, 8.0, 2.6, alu('#6e7681', { rough: 0.35 }), { radius: 0.15 });
+    // Disipadores de fases (VRM): en L, encima y detrás del zócalo sin taparlo.
+    bx(g, X, topY - 3.9, rearZ + 0.8, 1.1, 3.3, 9.0, alu('#6e7681', { rough: 0.35 }), { radius: 0.15 });
+    finStack(g, X + 0.3, X + 1.0, topY - 2.25, rearZ + 5.3, 2.8, 8.4, '#8a929c');
+    bx(g, X, cy - 1.0, rearZ + 0.6, 1.1, 4.6, 2.4, alu('#6e7681', { rough: 0.35 }), { radius: 0.15 });
 
     // Bobinas y condensadores alrededor del zócalo.
-    for (let i = 0; i < 8; i++) {
-      bx(g, X, topY - 5.8, rearZ + 1.2 + i * 0.85, 0.75, 0.8, 0.7, mat('#22262c', { rough: 0.55 }), { radius: 0.05 });
+    for (let i = 0; i < 7; i++) {
+      bx(g, X, cy - 2.6 + i * 0.75, rearZ + 3.15, 0.75, 0.65, 0.65, mat('#22262c', { rough: 0.55 }), { radius: 0.05 });
     }
     for (let i = 0; i < 5; i++) {
-      const cap = cyl(0.28, 1.0, mat(i % 2 ? '#2b2f36' : '#3a4048', { rough: 0.5, metal: 0.3 }), 10);
+      const cap = cyl(0.28, 0.9, mat(i % 2 ? '#2b2f36' : '#3a4048', { rough: 0.5, metal: 0.3 }), 10);
       cap.rotation.z = Math.PI / 2;
-      cap.position.set(X + 0.5, cy + 3.6, rearZ + 2.4 + i * 0.9);
+      cap.position.set(X + 0.45, cy - 4.3, rearZ + 5.4 + i * 0.9);
       g.add(cap);
     }
 
@@ -541,69 +527,74 @@ const builders = {
     }
 
     // ---- Ranuras M.2 --------------------------------------------------------
-    for (let i = 0; i < Math.min(4, s.m2Slots); i++) {
-      const y = L.m2Y(i), z = L.m2Z;
+    for (const spot of L.m2Spots) {
+      const m = m2Group(g, spot);
       // Serigrafía del hueco, conector al fondo y separador roscado a 80 mm.
-      bx(g, X, y - 1.1, z, 0.06, 2.2, 8.4, mat('#0f1317', { rough: 0.85 }), { radius: 0.05, shadow: false });
-      tex(g, X + 0.06, y - 0.9, z - 0.55, 0.45, 1.8, 0.55,
+      bx(m, 0, -1.1, 0, 0.06, 2.2, 8.4, mat('#0f1317', { rough: 0.85 }), { radius: 0.05, shadow: false });
+      tex(m, 0.06 - spot.lift, -0.9, -0.55, 0.45 + spot.lift, 1.8, 0.55,
         mat('#dfe5ec', { map: M.pinsTexture(16, 1), rough: 0.6 }));
-      const post = cyl(0.22, 0.34, alu('#aeb5be'), 10);
+      const post = cyl(0.22, 0.34 + spot.lift, alu('#aeb5be'), 10);
       post.rotation.z = Math.PI / 2;
-      post.position.set(X + 0.17, y, z + 8.0);
-      g.add(post);
+      post.position.set(0.17 - spot.lift / 2, 0, 8.0);
+      m.add(post);
     }
 
-    // ---- Chipset, en la zona baja como en las placas reales -----------------
-    // Va bajo. Tiene que ser plano: justo encima queda la tarjeta grafica.
-    const chipY = L.slotY(0) - 5.4, chipZ = rearZ + 13.5;
-    bx(g, X, chipY, chipZ, 0.6, 4.8, 4.8, alu('#5f6773', { rough: 0.38 }), { radius: 0.25 });
-    bx(g, X + 0.6, chipY + 1.7, chipZ + 1.7, 0.08, 1.4, 1.4,
-      mat(brandOf(c), { rough: 0.45, metal: 0.5, env: 0.6 }), { radius: 0.1 });
-
-    // ---- Borde inferior: pila, audio y conectores del frontal ---------------
-    const bottom = y0 + 0.55;
+    // ---- Chipset, pila y conectores -----------------------------------------
+    // Todo lo que queda bajo la gráfica tiene que ser plano. En Mini-ITX no hay
+    // zona inferior, así que los mismos elementos se reparten por los bordes.
+    const chipset = (y, z, size) => {
+      bx(g, X, y, z, 0.6, size, size, alu('#5f6773', { rough: 0.38 }), { radius: 0.25 });
+      bx(g, X + 0.6, y + size * 0.36, z + size * 0.36, 0.08, size * 0.28, size * 0.28,
+        mat(brandOf(c), { rough: 0.45, metal: 0.5, env: 0.6 }), { radius: 0.1 });
+    };
     // Pila de botón del CMOS, la que guarda la hora y la configuración.
-    const coin = cyl(1.0, 0.32, alu('#c5cbd3', { rough: 0.25 }), 20);
-    coin.rotation.z = Math.PI / 2;
-    coin.position.set(X + 0.32, chipY - 1.9, chipZ + 4.8);
-    g.add(coin);
+    const battery = (y, z) => {
+      const coin = cyl(1.0, 0.32, alu('#c5cbd3', { rough: 0.25 }), 20);
+      coin.rotation.z = Math.PI / 2;
+      coin.position.set(X + 0.2, y, z);
+      g.add(coin);
+    };
+    const sataPort = (y, i) => bx(g, X, y, z1 - 1.1, 0.55, 1.1, 1.0,
+      plastic(i % 2 ? '#1d3f6b' : '#20242a'), { radius: 0.05 });
+    const sataCount = Math.min(6, s.sataPorts);
 
-    // Sección de audio: condensadores en fila y su chip, en la esquina trasera.
-    for (let i = 0; i < 5; i++) {
-      const cap = cyl(0.33, 1.1, mat('#1d2228', { rough: 0.45, metal: 0.35 }), 12);
-      cap.rotation.z = Math.PI / 2;
-      cap.position.set(X + 0.55, bottom + 2.2, rearZ + 2.0 + i * 1.1);
-      g.add(cap);
+    if (L.itx) {
+      chipset(y0 + 0.15, z1 - 3.4, 1.7);
+      battery(cy - 2.6, rearZ + 1.8);
+      for (let i = 0; i < sataCount; i++) sataPort(topY - 10.9 - i * 1.2, i);
+      bx(g, X, topY - 3.8, z1 - 1.2, 0.9, 2.2, 1.1, plastic('#1d3f6b'), { radius: 0.06 });   // USB 3.0
+    } else {
+      chipset(L.slotY(0) - 3.9, rearZ + 16.5, 4.6);
+      battery(topY - 16.2, rearZ + 18.6);
+      bx(g, X, topY - 16.5, z1 - 4.3, 0.22, 1.2, 1.6, mat('#1a1e24', { rough: 0.5 }), { radius: 0.05 });   // BIOS
+
+      // Sección de audio en la esquina trasera, junto a los puertos de sonido.
+      for (let i = 0; i < 4; i++) {
+        const cap = cyl(0.33, 0.8, mat('#1d2228', { rough: 0.45, metal: 0.35 }), 12);
+        cap.rotation.z = Math.PI / 2;
+        cap.position.set(X + 0.4, y0 + 2.0 + i * 0.9, rearZ + 0.9);
+        g.add(cap);
+      }
+      bx(g, X, y0 + 1.8, rearZ + 1.6, 0.3, 1.5, 1.4, mat('#15181d', { rough: 0.5 }), { radius: 0.05 });
+
+      // Conectores del panel frontal a lo largo del borde inferior.
+      for (let i = 0; i < 5; i++) {
+        bx(g, X, y0 + 0.4, rearZ + 16.2 + i * 1.5, 0.6, 1.0, 1.25,
+          plastic(i === 1 ? '#1d3f6b' : '#20252c'), { radius: 0.06 });
+      }
+      for (let i = 0; i < sataCount; i++) sataPort(topY - 18.4 - i * 1.2, i);
+      bx(g, X, L.slotY(0) + 2.6, z1 - 2.3, 0.9, 1.1, 2.2, plastic('#1d3f6b'), { radius: 0.06 });   // USB 3.0
     }
-    bx(g, X, bottom + 3.4, rearZ + 1.6, 0.35, 1.8, 1.8, mat('#15181d', { rough: 0.5 }), { radius: 0.05 });
-    // Linea de serigrafia que separa la zona de audio del resto de la placa.
-    bx(g, X, bottom + 4.6, rearZ + 1.0, 0.05, 0.16, 7.0, mat('#d8dde4', { rough: 0.9 }), { radius: 0.02, shadow: false });
 
-    // Conectores del panel frontal a lo largo del borde inferior.
-    for (let i = 0; i < 5; i++) {
-      bx(g, X, bottom, rearZ + 10.5 + i * 2.2, 0.6, 1.0, 1.7,
-        plastic(i === 1 ? '#1d3f6b' : '#20252c'), { radius: 0.06 });
-    }
-    // Chip de la BIOS y algún integrado suelto.
-    bx(g, X, chipY + 6.2, z1 - 4.2, 0.22, 1.2, 1.6, mat('#1a1e24', { rough: 0.5 }), { radius: 0.05 });
-    bx(g, X, chipY - 0.4, rearZ + 8.6, 0.25, 1.6, 1.6, mat('#1a1e24', { rough: 0.5 }), { radius: 0.05 });
-
-    // ---- Conectores de alimentación y datos ---------------------------------
+    // ---- Conectores de alimentación -----------------------------------------
     tex(g, X, topY - 9.5, z1 - 1.3, 0.9, 5.2, 1.1,
       mat('#e6ebf1', { map: M.pinsTexture(12, 2), rough: 0.6 }));
     for (let i = 0; i < Math.min(2, s.eps); i++) {
-      tex(g, X, topY, rearZ + 2.2 + i * 2.0, 0.85, 0.9, 1.8,
+      tex(g, X, topY - 0.05, rearZ + 2.2 + i * 2.0, 0.85, 0.9, 1.8,
         mat('#e6ebf1', { map: M.pinsTexture(4, 2), rough: 0.6 }));
     }
-    // Puertos SATA sobre el borde frontal.
-    for (let i = 0; i < Math.min(6, s.sataPorts); i++) {
-      bx(g, X, L.slotY(1) - 0.6 + Math.floor(i / 2) * 1.3, z1 - 1.1,
-        0.55, 1.1, 1.0, plastic(i % 2 ? '#1d3f6b' : '#20242a'), { radius: 0.05 });
-    }
-    // Cabecera USB 3.0 del frontal.
-    bx(g, X, L.slotY(0) + 2.6, z1 - 1.5, 0.9, 1.1, 2.2, plastic('#1d3f6b'), { radius: 0.06 });
 
-    g.userData.explode = new THREE.Vector3(-1, 0, 0);
+    g.userData.explode = new THREE.Vector3(3.6, 0, 0);
     return g;
   },
 
@@ -656,12 +647,12 @@ const builders = {
     tri.position.set(MB_PCB_X + 0.58, L.cpu.y - subH / 2 + 0.5, L.cpu.z - subD / 2 + 0.5);
     g.add(tri);
 
-    g.userData.explode = new THREE.Vector3(1.6, 0.6, 0);
+    g.userData.explode = new THREE.Vector3(4.5, 0, 0);
     return g;
   },
 
   // --------------------------------------------------------- REFRIGERACIÓN
-  cooler(c, L) {
+  cooler(c, L, ctx) {
     const g = new THREE.Group();
     const s = c.specs;
     const cy = L.cpu.y, cz = L.cpu.z;
@@ -683,26 +674,34 @@ const builders = {
           { text: c.brand.toUpperCase(), size: 0.11, y: 0.55, color: 'rgba(255,255,255,0.85)' }
         ]));
 
-      // Radiador en el frontal, con sus ventiladores.
-      const radH = s.radiator / 10, radZ = L.box.d - 5.6;
-      const radY = Math.max(2, (L.box.h - radH) / 2);
-      bx(g, L.caseCenterX - 6.2, radY, radZ, 12.4, radH, 0.6, alu('#7e858f', { rough: 0.4 }), { radius: 0.15 });
-      bx(g, L.caseCenterX - 6.2, radY, radZ + 2.4, 12.4, radH, 0.6, alu('#7e858f', { rough: 0.4 }), { radius: 0.15 });
-      for (let i = 0; i < Math.floor(radH / 0.35); i++) {         // panel de aletas
-        const fin = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.1, 2.2), alu('#aab2bc', { rough: 0.45 }));
-        fin.position.set(L.caseCenterX, radY + 0.4 + i * 0.35, radZ + 1.5);
-        g.add(fin);
+      // Radiador con sus ventiladores. Se construye de pie, con el grosor en +Z,
+      // y se tumba si la caja lo lleva en el techo.
+      const R = ctx.radiator, rad = new THREE.Group();
+      rad.position.set(R.x, R.y, R.z);
+      if (R.top) rad.rotation.x = -Math.PI / 2;
+      g.add(rad);
+      const bodyW = R.width, y0 = -R.len / 2;
+      bx(rad, -bodyW / 2, y0, 0, bodyW, R.len, 0.6, alu('#7e858f', { rough: 0.4 }), { radius: 0.15 });
+      bx(rad, -bodyW / 2, y0, 2.4, bodyW, R.len, 0.6, alu('#7e858f', { rough: 0.4 }), { radius: 0.15 });
+      const finGeo = new THREE.BoxGeometry(bodyW - 0.8, 0.1, 2.2), finMat = alu('#aab2bc', { rough: 0.45 });
+      for (let i = 0; i < Math.floor((R.len - 0.4) / 0.35); i++) {         // panel de aletas
+        const fin = new THREE.Mesh(finGeo, finMat);
+        fin.position.set(0, y0 + 0.4 + i * 0.35, 1.5);
+        rad.add(fin);
       }
-      const fanSize = s.radiator / s.fans / 10;
+      const fanSize = R.len / s.fans;
       for (let i = 0; i < s.fans; i++) {
         const f = fanMesh(fanSize * 0.96, fanCol);
-        f.position.set(L.caseCenterX, radY + fanSize * (i + 0.5), radZ - 1.5);
-        g.add(f);
+        f.position.set(0, y0 + fanSize * (i + 0.5), -1.5);
+        rad.add(f);
       }
-      // Tubos flexibles desde el bloque hasta el radiador.
+      // Tubos flexibles desde el bloque hasta el extremo del radiador.
       for (const off of [-2.4, 2.4]) {
-        cable(g, [[MB_PCB_X + 4, cy + off, cz + 3.6], [MB_PCB_X + 7, cy + off * 1.8, cz + 12],
-                  [L.caseCenterX + 2, radY + radH * 0.55 + off, radZ - 2.5]], 0.62, '#2f343b');
+        const end = R.top ? [R.x + off, R.y - 0.4, R.z + R.len / 2 - 0.8]
+                          : [R.x + off, R.y + R.len / 2 - 0.8, R.z - 0.2];
+        cable(g, [[MB_PCB_X + 4, cy + off, cz + 3.6], [MB_PCB_X + 7, cy + off * 1.4, cz + 8],
+                  [end[0], end[1] - (R.top ? 4 : 0), end[2] - (R.top ? 0 : 5)], end], 0.55, '#2f343b')
+          .userData.isCable = false;           // forman parte de la pieza
       }
     } else if (s.heightMm / 10 < 8) {
       // --- Disipador de perfil bajo ---------------------------------------
@@ -716,14 +715,14 @@ const builders = {
     } else {
       // --- Torre de aire ---------------------------------------------------
       const hCm = s.heightMm / 10;
-      const towers = s.fans >= 2 ? 2 : 1;
+      const towers = s.towers || 1;
       const finX0 = MB_PCB_X + 4.3, finX1 = MB_PCB_X + hCm;
       bx(g, MB_PCB_X + 0.45, cy - 2.0, cz - 2.7, 0.55, 4.0, 5.4, alu('#c6ccd4', { rough: 0.2, metal: 1 }), { radius: 0.1 });
       bx(g, MB_PCB_X + 1.0, cy - 2.2, cz - 2.9, 1.6, 4.4, 5.8, alu('#8d949e', { rough: 0.35 }), { radius: 0.15 });
       for (let t = 0; t < towers; t++) {
-        const tz = cz + (towers === 2 ? (t ? 3.5 : -3.5) : 0);
-        finStack(g, finX0, finX1, cy, tz, 13.0, 5.4, '#aeb6c1');
-        bx(g, finX1 - 0.25, cy - 6.6, tz - 2.8, 0.3, 13.2, 5.6, alu('#9099a4', { rough: 0.3 }), { radius: 0.1 });
+        const tz = cz + (towers === 2 ? (t ? 3.6 : -3.6) : 0), td = towers === 2 ? 4.6 : 5.4;
+        finStack(g, finX0, finX1, cy, tz, 13.0, td, '#aeb6c1');
+        bx(g, finX1 - 0.25, cy - 6.6, tz - td / 2 - 0.05, 0.3, 13.2, td + 0.1, alu('#9099a4', { rough: 0.3 }), { radius: 0.1 });
       }
       for (let i = 0; i < 6; i++) {                       // tubos de calor de cobre
         const x = MB_PCB_X + 2.2;
@@ -737,16 +736,18 @@ const builders = {
         hp.castShadow = true;
         g.add(hp);
       }
-      const f = fanMesh(12, fanCol);
-      f.position.set((finX0 + finX1) / 2, cy, cz + (towers === 2 ? 0 : 4.0));
-      g.add(f);
-      if (towers === 2) {
-        const f2 = fanMesh(12, fanCol);
-        f2.position.set((finX0 + finX1) / 2, cy, cz - 7.0);
-        g.add(f2);
+      // El ventilador delantero de una doble torre queda sobre las ranuras de RAM:
+      // su altura es el hueco libre que declara el fabricante.
+      const midX = Math.min((finX0 + finX1) / 2, finX1 - 6);
+      const fans = towers === 2 ? [[midX, 0], [Math.min(MB_PCB_X + 0.4 + s.ramClearance / 10 + 6, L.right - 6.1), 7.2]]
+                 : s.fans === 2 ? [[midX, 4.0], [midX, -4.0]] : [[midX, 4.0]];
+      for (const [x, dz] of fans) {
+        const f = fanMesh(12, fanCol);
+        f.position.set(x, cy, cz + dz);
+        g.add(f);
       }
     }
-    g.userData.explode = new THREE.Vector3(2.4, 0.8, 0);
+    g.userData.explode = new THREE.Vector3(6.4, 0, 0);
     return g;
   },
 
@@ -754,7 +755,7 @@ const builders = {
   ram(c, L, ctx) {
     const g = new THREE.Group();
     const hCm = c.specs.heightMm / 10;         // altura real: la que choca con el disipador
-    const z = L.ramZ(ctx.index);
+    const z = L.ramZ(ctx.slot);
     const rgb = /RGB|Dominator/i.test(c.name);
     const top = L.ramTopY, bottom = top - 13.3;
     const x0 = MB_PCB_X + 0.4;                 // cara del módulo pegada a la placa
@@ -791,7 +792,7 @@ const builders = {
       bx(g, x0 + 0.15, top - 0.85, z - 0.38, spreaderH - 0.3, 0.8, 0.76,
         mat('#eef3ff', { emissive: '#7aa8ff', rough: 0.15 }), { radius: 0.2 });
     }
-    g.userData.explode = new THREE.Vector3(1.2, 1.2, 0);
+    g.userData.explode = new THREE.Vector3(5.2, 0, 0);
     return g;
   },
 
@@ -863,10 +864,10 @@ const builders = {
     if (s.power) {
       const pins = s.power.vhpwr ? M.pinsTexture(8, 2) : M.pinsTexture(4, 2);
       const cw = s.power.vhpwr ? 2.2 : (s.power.pcie8 > 1 ? 4.4 : 2.4);
-      tex(g, x0 + cardW - 3.2, pcbY + 0.4, z0 + len - 5.2, 1.5, 1.2, cw,
+      tex(g, x0 + cardW - 3.2, pcbY + 0.4, z0 + len - 5.2, 1.5, 0.8, cw,
         mat('#1c2027', { map: pins, rough: 0.6 }));
     }
-    g.userData.explode = new THREE.Vector3(0.6, -2.2, 0);
+    g.userData.explode = new THREE.Vector3(5.8, -0.6, 0);
     return g;
   },
 
@@ -879,35 +880,37 @@ const builders = {
     if (s.kind === 'nvme') {
       // Se apoya en la ranura M.2 de la placa: entra por el conector y se
       // atornilla al separador de 80 mm que hay al otro extremo.
-      const y = L.m2Y(ctx.indexByKind), z = L.m2Z;
-      tex(g, MB_PCB_X + 0.12, y - 1.1, z, 0.16, 2.2, 8.0, pcbMat('#12312a'));
+      const m = m2Group(g, ctx.spot);
+      tex(m, 0.12, -1.1, 0, 0.16, 2.2, 8.0, pcbMat('#12312a'));
       for (let i = 0; i < 3; i++) {                      // chips de memoria
-        bx(g, MB_PCB_X + 0.28, y - 0.75, z + 1.0 + i * 2.1, 0.2, 1.5, 1.7,
+        bx(m, 0.28, -0.75, 1.0 + i * 2.1, 0.2, 1.5, 1.7,
           mat('#1b1f25', { rough: 0.45 }), { radius: 0.04 });
       }
-      screw(g, 'x', MB_PCB_X + 0.36, y, z + 8.0, 0.24);
-      decal(g, '+x', MB_PCB_X + 0.49, y, z + 3.6, 5.4, 1.9,
+      screw(m, 'x', 0.36, 0, 8.0, 0.24);
+      decal(m, '+x', 0.49, 0, 3.6, 5.4, 1.9,
         M.stickerTexture('nvme:' + c.id, 512, 180, '#e8ecf1', [
           { text: c.brand, size: 0.22, y: 0.42, color: '#1b2430' },
           { text: gb + ' · ' + s.format, size: 0.16, y: 0.72, color: '#4a5666', weight: 'normal' }
         ]));
-      g.userData.explode = new THREE.Vector3(1.0, 0, 0);
+      g.userData.explode = new THREE.Vector3(4.6, 0, 0);
 
     } else if (s.kind === 'sata-ssd') {
-      const y = (L.psuTop ? 1.4 : 9.8) + ctx.indexByKind * 1.4;
-      const x = L.caseX0 + 3.2;
-      bx(g, x, y, L.box.d * 0.42, 10.0, 0.7, 7.0, painted(c.color, { rough: 0.45 }), { radius: 0.15 });
-      decal(g, '+y', x + 5.0, y + 0.72, L.box.d * 0.42 + 3.5, 6.0, 4.4,
+      // Atornillada a la bandeja, por delante de la placa.
+      const y = L.ssd.y(ctx.index), z = L.ssd.z, x = 0;
+      const sh = L.ssd.upright ? 10.0 : 7.0, sd = L.ssd.upright ? 7.0 : 10.0;
+      bx(g, x, y, z, 0.7, sh, sd, painted(c.color, { rough: 0.45 }), { radius: 0.15 });
+      decal(g, '+x', x + 0.72, y + sh / 2, z + sd / 2, 6.0, 4.4,
         M.stickerTexture('ssd:' + c.id, 420, 300, '#22282f', [
           { text: c.brand, size: 0.16, y: 0.42, color: '#e7ecf2' },
           { text: gb, size: 0.2, y: 0.68, color: '#9fb4c9' }
-        ]), { rot: Math.PI / 2 });
-      bx(g, x + 8.6, y + 0.1, L.box.d * 0.42 + 0.4, 1.4, 0.5, 2.2, plastic('#15181c'), { radius: 0.05 });
-      g.userData.explode = new THREE.Vector3(0, 2.5, 0);
+        ]));
+      // Conectores SATA de datos y alimentación, en uno de los lados cortos.
+      if (L.ssd.upright) bx(g, x + 0.1, y - 0.1, z + 0.6, 0.5, 0.5, 4.2, plastic('#15181c'), { radius: 0.05 });
+      else bx(g, x + 0.1, y + 0.6, z + sd - 0.4, 0.5, 4.2, 0.5, plastic('#15181c'), { radius: 0.05 });
+      g.userData.explode = new THREE.Vector3(3.6, 0, 0);
 
     } else {
-      const y = 1.4 + ctx.indexByKind * 3.4;
-      const x = L.caseX0 + 3.6, z = L.box.d - 17;
+      const y = L.drive.y(ctx.index), x = L.drive.x, z = L.drive.z;
       tex(g, x, y, z, 10.2, 0.35, 14.7, pcbMat('#16281f'));         // electrónica
       bx(g, x, y + 0.35, z, 10.2, 2.25, 14.7, painted('#5f666f', { rough: 0.5 }), { radius: 0.2 });
       bx(g, x + 0.3, y + 2.5, z + 0.3, 9.6, 0.14, 14.1, alu('#aeb5be', { rough: 0.28, metal: 0.95 }), { radius: 0.1 });
@@ -923,7 +926,7 @@ const builders = {
         ]), { rot: Math.PI / 2 });
       bx(g, x + 6.4, y + 0.5, z - 0.35, 1.4, 0.9, 0.5, plastic('#15181c'), { radius: 0.05 });
       bx(g, x + 8.2, y + 0.5, z - 0.35, 1.1, 0.9, 0.5, plastic('#15181c'), { radius: 0.05 });
-      g.userData.explode = new THREE.Vector3(0, -1.5, 1.5);
+      g.userData.explode = new THREE.Vector3(3.6, 0, 0);
     }
     return g;
   },
@@ -933,10 +936,8 @@ const builders = {
     const g = new THREE.Group();
     const s = c.specs;
     const sfx = s.formFactor === 'SFX';
-    const w = sfx ? 12.5 : 15, h = sfx ? 6.35 : 8.6, dd = s.depthMm / 10;
-    const x0 = L.caseX0 + 1.2, z0 = 1.0;
-    const y0 = L.psuTop ? L.box.h - h - 0.9 : 0.9;
-    const up = y => Math.min(y, L.box.h - 1.6);      // los cables no salen por el techo
+    const { w, h } = psuSize(s.formFactor), dd = s.depthMm / 10;
+    const { x: x0, y: y0, z: z0 } = L.psu;
     const badge = M.efficiencyBadge(s.efficiency);
 
     // Carcasa de chapa (dejando fuera la cara trasera y el hueco del ventilador).
@@ -975,32 +976,36 @@ const builders = {
       }
     }
 
-    // Cables hasta la placa base, el procesador y la gráfica.
-    const mb = ctx.build && ctx.build.mb, gpu = ctx.build && ctx.build.gpu;
-    const out = [x0 + w - 2, y0 + h - 0.4, z0 + dd - 1];
-    if (mb) {
-      const z1 = L.mb.rearZ + L.mb.d;
-      cable(g, [out, [L.caseX0 + 1.5, up(y0 + h + 6), z1 + 3.5],
-                [L.caseX0 + 1.5, L.mb.topY - 8, z1 + 3.2],
-                [MB_PCB_X + 0.6, L.mb.topY - 9.0, z1 - 0.6]], 0.42, '#1f2328');
-      const epsY = Math.min(L.mb.topY + 2.6, L.box.h - 2.2);
-      cable(g, [out, [L.caseX0 + 1.2, up(y0 + h + 10), 8],
-                [L.caseX0 + 1.2, epsY, 4],
-                [MB_PCB_X + 0.5, L.mb.topY + 0.7, L.mb.rearZ + 2.8]], 0.34, '#1f2328');
+    // Cables: salen por delante, pasan por detrás de la bandeja y asoman junto a
+    // cada conector. Sólo se dibujan los que la fuente tiene y la placa usa.
+    const out = [x0 + 2.5, y0 + h / 2, z0 + dd];
+    const behind = (L.caseX0 - 0.2) / 2, z1 = L.mb.rearZ + L.mb.d;
+    if (ctx.mbCables) {
+      const y24 = L.mb.topY - 6.9;
+      cable(g, [out, [x0 + 1.2, y0 + h / 2, z0 + dd + 2], [behind, (y0 + y24) / 2, z1 + 2.4],
+                [behind, y24, z1 + 2.6], [MB_PCB_X + 1.6, y24, z1 + 1.4],
+                [MB_PCB_X + 0.9, y24, z1 - 0.7]], 0.42, '#1f2328');
+      cable(g, [out, [behind, y0 + h / 2, z0 + dd + 1], [behind, L.mb.topY - 4, 8],
+                [behind, L.mb.topY + 0.5, 5.2],
+                [MB_PCB_X + 0.4, Math.min(L.mb.topY + 1.5, L.box.h - 0.8), 4.7],
+                [MB_PCB_X + 0.4, L.mb.topY + 0.8, 4.7]], 0.3, '#1f2328');
     }
-    if (gpu && gpu.specs.power) {
-      const gy = L.cardY(0);
-      cable(g, [out, [L.caseX0 + 1.6, gy - 4, L.box.d * 0.55],
-                [MB_PCB_X + 8, gy + 2.2, L.box.d * 0.62],
-                [MB_PCB_X + 8.7, gy + 1.0, 1.0 + gpu.specs.lengthMm / 10 - 5.2]], 0.38, '#1f2328');
+    if (ctx.gpuCable) {
+      const gy = L.cardY(0), gz = 1.0 + ctx.gpuCable.specs.lengthMm / 10 - 4.2;
+      cable(g, [out, [behind, gy - 1, z1 + 2.2], [MB_PCB_X + 4, gy + 3.0, Math.max(gz, z1 + 1)],
+                [MB_PCB_X + 9.4, gy + 3.0, gz], [MB_PCB_X + 9.4, gy + 1.0, gz]], 0.36, '#1f2328');
     }
-    if (!modular) {
+    if (!modular) {                            // los cables que sobran no se pueden quitar
       for (let i = 0; i < 3; i++) {
-        cable(g, [[x0 + w - 1.5, y0 + h - 0.6, z0 + dd - 2 - i], [x0 + w - 3, up(y0 + h + 3 + i), z0 + dd + 2],
-                  [L.caseX0 + 1.5, up(y0 + h + 5 + i * 1.5), z0 + dd + 4]], 0.28, '#23272d');
+        cable(g, [[x0 + 6 + i * 2, y0 + h / 2, z0 + dd - 0.3], [x0 + 6.4 + i * 2, y0 + 4.5 + i * 0.4, z0 + dd + 1.6],
+                  [x0 + 7 + i * 2, y0 + 1.8, z0 + dd + 2.2], [x0 + 6 + i * 2, y0 + 1.6, z0 + dd + 0.6]], 0.28, '#23272d');
       }
     }
-    g.userData.explode = new THREE.Vector3(0, -2.5, -1);
+    if (L.psuPos === 'front' && ctx.seat !== 'table') {   // alargador hasta el enchufe trasero
+      cable(g, [[x0 + 2.5, y0 + 2.7, z0 - 0.4], [L.right - 0.7, y0 - 1, z0 - 4],
+                [L.right - 0.7, 3, 6], [L.right - 2.1, 1.7, 0.4]], 0.32, '#1f2328');
+    }
+    g.userData.explode = new THREE.Vector3(0, 0, L.psuPos === 'front' ? 3.2 : -3.2);
     return g;
   },
 
@@ -1008,28 +1013,21 @@ const builders = {
   fan(c, L, ctx) {
     const g = new THREE.Group();
     const size = c.specs.sizeMm / 10;
-    const i = ctx.index;
     const col = c.brand === 'Noctua' ? { frame: '#5c3a2e', blade: '#d9c2a8', hub: '#5c3a2e' }
               : { frame: '#23272d', blade: '#343941', hub: '#1b1e23' };
     const f = fanMesh(size, { ...col, rgb: c.specs.rgb, logo: brandOf(c) });
-    if (i === 0) {                       // trasero (extracción)
-      f.position.set(L.rearFan.x, L.rearFan.y, 2.1);
-    } else if (i <= 3) {                 // frontales (entrada)
-      f.position.set(L.caseCenterX, 6 + (i - 1) * (size + 0.6), L.box.d - 2.6);
-    } else {                             // superiores
-      f.rotation.x = Math.PI / 2;
-      f.position.set(L.caseCenterX, L.box.h - 2.4, 7 + (i - 4) * (size + 0.6));
-    }
-    g.add(f);
-    g.userData.explode = new THREE.Vector3(0, 1.5, 0);
+    const { side } = ctx.mount;
+    g.add(mountFan(f, ctx.mount));
+    g.userData.explode = { rear: new THREE.Vector3(0, 0, -1.6), front: new THREE.Vector3(0, 0, 2),
+      top: new THREE.Vector3(0, 2, 0), bottom: new THREE.Vector3(3.6, 0, 0) }[side];
     return g;
   },
 
   // -------------------------------------------------- TARJETAS DE EXPANSIÓN
   expansion(c, L, ctx) {
     const g = new THREE.Group();
-    const y = L.slotY(ctx.slotIndex);
-    const pcbY = L.cardY(ctx.slotIndex);
+    const y = L.slotY(ctx.slot);
+    const pcbY = L.cardY(ctx.slot);
     const len = c.specs.slotType === 'PCIe x4' ? 13 : 10;
     const x0 = MB_PCB_X + 0.9;
     tex(g, x0, pcbY - 0.2, 1.4, 8.0, 0.2, len, pcbMat(c.color));
@@ -1039,12 +1037,12 @@ const builders = {
     if (/Wi-Fi/i.test(c.specs.kind)) {
       for (const dz of [-0.55, 0.55]) {
         const a = cyl(0.2, 6.5, plastic('#1f2429'), 10);
-        a.position.set(x0 + 1.4, pcbY - 3.6, 0.9 + dz);
-        a.rotation.x = 0.22;
+        a.position.set(x0 + 5 + dz * 4, pcbY + 2.4, -0.6);
+        a.rotation.x = -0.12;
         g.add(a);
       }
     }
-    g.userData.explode = new THREE.Vector3(0.6, -1.6, 0);
+    g.userData.explode = new THREE.Vector3(5.8, -0.6, 0);
     return g;
   },
 
@@ -1071,14 +1069,14 @@ const builders = {
       M.stickerTexture('monitor-ports:' + c.id, 600, 100, '#202833', [
         { text: describePorts(c.specs.videoPorts), size: 0.3, y: 0.65, color: '#ffffff' }
       ]));
-    g.userData.explode = new THREE.Vector3(0, 0, 0.5);
+    g.userData.explode = new THREE.Vector3(0, 0, 5);
     return g;
   },
 
   // ------------------------------------------------------------ UNIDAD ÓPTICA
   optical(c, L) {
     const g = new THREE.Group();
-    const y0 = L.opticalY, z0 = L.box.d - 19, x0 = L.caseX0 + 2.5;
+    const y0 = L.opticalY, z0 = L.box.d - 18.7, x0 = L.caseCenterX - 7.4;
     bx(g, x0, y0, z0, 14.8, 4.2, 18, steel('#4a5059', { rep: 0.4 }), { radius: 0.15 });
     bx(g, x0 - 0.05, y0 + 0.25, z0 + 18, 14.9, 3.7, 0.6, plastic(c.color), { radius: 0.15 });
     bx(g, x0 + 1.0, y0 + 0.9, z0 + 18.6, 11.5, 1.6, 0.15, plastic('#23272d'), { radius: 0.05 });
@@ -1086,20 +1084,49 @@ const builders = {
     const led = new THREE.Mesh(new THREE.CircleGeometry(0.12, 8), mat('#ffb347', { emissive: '#c46a00' }));
     led.position.set(x0 + 12.2, y0 + 1.5, z0 + 18.72);
     g.add(led);
-    g.userData.explode = new THREE.Vector3(0, 2, 2);
+    g.userData.explode = new THREE.Vector3(0, 0, 3.5);
     return g;
   }
 };
 
+// Las piezas que van contra la placa o la bandeja se dejan tumbadas en la mesa.
+const lieFlat = c => ['cpu', 'ram'].includes(c.cat) || (c.cat === 'cooler' && !c.specs.radiator)
+  || ['nvme', 'sata-ssd'].includes(c.specs.kind);
+
 /**
- * Crea el grupo 3D de una pieza ya colocado en su sitio.
+ * Crea el grupo 3D de una pieza en su sitio.
  * @param {object} comp componente del catálogo
- * @param {object} L    anclajes devueltos por computeLayout
- * @param {object} ctx  { index, indexByKind, slotIndex, build }
+ * @param {object} L    anclajes devueltos por planBuild
+ * @param {object} ctx  posición y estado de la pieza, también de planBuild
  */
-export function createPart(comp, L, ctx = {}) {
+export function createPart(comp, L, ctx) {
   const g = builders[comp.cat](comp, L, ctx);
-  g.userData.explode = g.userData.explode || new THREE.Vector3(0, 1, 0);
-  g.userData.basePos = g.position.clone();
+  if (ctx.seat === 'loose') {
+    if (comp.cat === 'ram') pivotAbout(g, [MB_PCB_X + 0.4, L.ramTopY, L.ramZ(ctx.slot)], 0.5, [0, 0, 0.07]);
+    else if (comp.cat === 'cpu') pivotAbout(g, [L.cpu.x, L.cpu.y, L.cpu.z], 0.75, [0, 0.16, 0.14]);
+    else pivotAbout(g, [L.cpu.x, L.cpu.y, L.cpu.z], ctx.lift, comp.specs.radiator ? [0, 0, 0] : [0, 0, 0.07]);
+  }
+  if (ctx.seat === 'table') {
+    if (lieFlat(comp)) pivotAbout(g, [0, 0, 0], 0, [0, 0, Math.PI / 2]);
+    g.userData.explode = new THREE.Vector3();
+  }
+  g.userData.seat = ctx.seat;
+  g.userData.base = new THREE.Vector3();
   return g;
+}
+
+/** Alinea sobre la mesa, junto al lado abierto, las piezas que no tienen sitio. */
+export function arrangeTable(groups, L) {
+  let x = L.caseX0 + L.box.w + 5, z = 0, column = 0;
+  for (const g of groups) {
+    if (g.userData.seat !== 'table') continue;
+    g.position.set(0, 0, 0);
+    g.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(g), size = b.getSize(new THREE.Vector3());
+    if (z > 0 && z + size.z > L.box.d) { x += column + 2; z = 0; column = 0; }
+    g.userData.base.set(x - b.min.x, -b.min.y, z - b.min.z);
+    g.position.copy(g.userData.base);
+    z += size.z + 2;
+    column = Math.max(column, size.x);
+  }
 }
