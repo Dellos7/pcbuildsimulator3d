@@ -526,6 +526,22 @@ export function checkBuild(build) {
     }
   }
 
+  // ------------------------------------------------- 14. Sistema operativo
+  const os = one(build, 'os');
+  if (!os) {
+    out.push(issue('info', 'Sin sistema operativo',
+      'El equipo puede encender, pero no cargará nada hasta que instales un sistema. Es una decisión válida: puedes poner una distribución de Linux gratuita o añadir más tarde una licencia que ya tengas.'));
+  } else if (cpu && os.specs.family === 'Windows' && !cpu.specs.win11) {
+    out.push(issue('error', 'El sistema operativo no admite ese procesador',
+      os.name + ' exige un procesador de la lista de Microsoft (' + os.specs.cpu + ') y ' + cpu.name +
+      ' es anterior: el instalador se detiene. El equipo sirve perfectamente con una distribución de Linux.', [os.name, cpu.name]));
+  } else {
+    out.push(issue('ok', 'Sistema operativo compatible',
+      os.name + ' funciona en este equipo. ' + (os.price ? 'Su licencia cuesta ' + os.price + ' €, que se suman al presupuesto.' +
+        (os.specs.oem ? ' Al ser OEM, queda ligada a esta placa base: si la cambias o montas otro equipo, tendrás que comprar otra.' : '')
+        : 'Es gratuito, así que no aumenta el presupuesto.'), [os.name]));
+  }
+
   const errors = out.filter(i => i.level === 'error').length;
   const warnings = out.filter(i => i.level === 'warning').length;
   return { issues: out, errors, warnings, power };

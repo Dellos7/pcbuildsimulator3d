@@ -8,6 +8,9 @@
 - Observar el 3D: lo que no encaja queda levantado o en la mesa, sin mensaje. Una buena
   pregunta de clase es «¿por qué esa pieza no ha entrado?».
 - Predecir antes de ver el resultado: si el equipo es compatible, dónde fallaría y por qué.
+- Encender el equipo y ver el síntoma, sin la causa. Sirve para trabajar el diagnóstico
+  antes de recurrir a «Comprobar compatibilidad».
+- Elegir sistema operativo, o ninguno, y ver cuánto pesa la licencia en el presupuesto.
 - Pedir ayuda por niveles en cada problema: zona, pista y explicación. Así se puede
   exigir más o menos según el grupo («hoy, sólo hasta la pista»).
 - Revisar en «Mis decisiones» el historial de comprobaciones: predicción, resultado y
@@ -23,12 +26,18 @@
    fallará y por qué, compara el resultado y explica qué cambió en su razonamiento.
 2. **Reparar un equipo.** Entregar un JSON deliberadamente incompatible. Pedir la
    corrección mínima y justificar por qué no hace falta sustituir otras piezas.
+   Con **⏻ Encender** se convierte en un caso de taller: anotar el síntoma, escribir al menos
+   dos causas posibles, decir cómo descartar cada una y sólo entonces cambiar una pieza.
 3. **Retos diferentes.** Asignar uso, presupuesto orientativo, pantalla ya disponible
    y una pieza obligatoria distintos. Por ejemplo, reutilizar una pantalla sólo VGA
    o construir un equipo sin tarjeta gráfica. La compatibilidad es una restricción;
    también debe explicar si el equipo responde al encargo.
 4. **Comparar alternativas.** Justificar dos montajes: coste, ampliación, potencia
    y conexión de vídeo. No hay una única combinación correcta.
+   Otra versión: el mismo equipo con Windows y con Linux. ¿En qué se podría invertir lo que
+   cuesta la licencia? ¿Cuándo merece la pena pagarla? Y si se paga, ¿completa u OEM? La OEM
+   cuesta menos, pero no se puede pasar a otro equipo. Sirve también para hablar de las claves de
+   18-50 € que se venden en internet: ¿quién las vende y qué garantías dan?
 5. **Cambio inesperado.** Al entregar, cambiar una condición (pantalla sólo DP,
    caja más pequeña o CPU sin gráfica) y pedir adaptar el equipo en directo.
 6. **Explicación breve.** Mostrar dos piezas o dos conectores al azar y pedir al
@@ -63,7 +72,9 @@ la autoría intelectual ni detecta automáticamente IA. No está implementado aq
 
 ## Próximas mejoras propuestas (no implementadas)
 
-- Retos con presupuesto y restricciones, y rúbricas visibles antes de empezar.
+- Modo Aprendizaje, con explicaciones guiadas paso a paso.
+- Retos con presupuesto y restricciones, de una lista o en un archivo personalizado para cada
+  alumno, y una guía para generarlos con un agente de IA a partir de pocos datos.
 - Comparativa antes/después de corregir un error, para explicar la consecuencia.
 - Cableado interactivo y reconocimiento visual de los conectores.
 - Glosario contextual de socket, controlador de memoria, PCIe, TDP y señal de vídeo.

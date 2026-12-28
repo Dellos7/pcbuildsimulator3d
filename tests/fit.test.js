@@ -11,7 +11,7 @@ import { VIDEO_PORT_SIZE, rearIoLayout } from '../js/scene/ports.js';
 // Las texturas se dibujan en un canvas; aquí sólo interesa la geometría.
 const ctx2d = new Proxy({}, { get: (t, k) => k in t ? t[k] : () => ({ addColorStop() {}, width: 10, data: new Uint8ClampedArray(4 * 512 * 512) }), set: (t, k, v) => (t[k] = v, true) });
 globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => ctx2d }) };
-const { arrangeTable, createPart } = await import('../js/scene/parts.js');
+const { arrangeTable, createPart, videoCable } = await import('../js/scene/parts.js');
 
 const TOLERANCE = 0.5;                         // cm: holgura para conectores que sí se insertan
 const by = cat => COMPONENTS.filter(c => c.cat === cat);
@@ -198,4 +198,39 @@ test('Desde atrás se ven todas las salidas de vídeo: la caja no tapa ninguna',
     }
   }
   assert.deepEqual(hidden, []);
+});
+
+test('El cable de la pantalla llega a su puerto sin atravesar la torre, o se queda suelto', () => {
+  const wire = (ids, source, type) => {
+    const { L, parts } = planBuild(items(ids)), groups = parts.map(({ comp, ctx }) => createPart(comp, L, ctx));
+    const of = cat => groups[parts.findIndex(p => p.comp.cat === cat)] || null;
+    const g = videoCable(of(source), of('monitor'), type, L);
+    g.updateMatrixWorld(true);
+    return { L, g, plugged: g.userData.plugged };
+  };
+  const bad = new Set(), p = new THREE.Vector3();
+  for (const box of by('case')) for (const mb of by('motherboard')) {
+    if (!box.specs.formFactors.includes(mb.specs.formFactor)) continue;
+    for (const [source, comp] of [['motherboard', mb], ['gpu', by('gpu')[0]]]) for (const type of comp.specs.videoPorts) {
+      const screen = by('monitor').find(m => m.specs.videoPorts.includes(type));
+      const { L, g, plugged } = wire([box.id, mb.id, by('gpu')[0].id, screen.id], source, type);
+      if (!plugged.every(Boolean)) bad.add('sin enchufar: ' + comp.id + ' ' + type);
+      g.traverse(o => {
+        if (o.geometry?.type !== 'TubeGeometry') return;
+        const v = o.geometry.attributes.position;
+        for (let i = 0; i < v.count; i++) {
+          p.fromBufferAttribute(v, i);
+          const inTower = p.x > L.caseX0 - 0.2 && p.x < L.caseX0 + L.box.w && p.y < L.box.h && p.z > -0.2 && p.z < L.box.d + 0.2;
+          const inBase = p.y < 1.1 && p.x > L.caseCenterX - 8 && p.z > L.box.d + 2;
+          if (inTower || inBase || p.y < -0.01) bad.add([box.id, mb.id, source, type, inTower ? 'torre' : inBase ? 'peana' : 'suelo'].join(' · '));
+        }
+      });
+    }
+  }
+  assert.deepEqual([...bad], []);
+  const base = ['case-h5flow', 'mb-b650m-k', 'monitor-hdmi'];
+  assert.deepEqual(wire(base, 'motherboard', 'HDMI').plugged, [true, true]);
+  assert.deepEqual(wire(base, 'motherboard', 'VGA').plugged, [true, false], 'la pantalla no tiene VGA');
+  assert.deepEqual(wire(base, 'motherboard', 'DVI-D').plugged, [false, false]);
+  assert.deepEqual(wire(base, 'gpu', 'HDMI').plugged, [false, true], 'no hay gráfica');
 });

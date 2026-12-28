@@ -8,12 +8,14 @@ export const ZONES = [
   { id: 'space', name: 'Medidas y espacio en la caja' },
   { id: 'power', name: 'Alimentación eléctrica' },
   { id: 'slots', name: 'Discos y ranuras de expansión' },
-  { id: 'video', name: 'Imagen y conexión de la pantalla' }
+  { id: 'video', name: 'Imagen y conexión de la pantalla' },
+  { id: 'software', name: 'Sistema operativo' }
 ];
 
 /** Zona a la que pertenece un problema, según su título. Gana la primera que coincide. */
 export function zoneOf(title) {
   const rules = [
+    ['software', /sistema operativo/],
     ['power', /potencia|80 Plus|conector(es)? .*(EPS|PCIe|SATA|alimentación)/],
     ['space', /cabe|demasiado (alto|gruesa)|choca con|encaja en la caja|admite ese radiador|bahía|huecos/],
     ['cooling', /disipador|refrigeración|ventiladores/],
@@ -45,6 +47,7 @@ export const verdictOf = ({ errors, warnings }) => errors ? 'bad' : warnings ? '
 export function learningHint(title) {
   // De lo más concreto a lo más general: gana la primera que coincide.
   const hints = [
+    [/sistema operativo/, 'El software también tiene requisitos. Compara los que pide el sistema en su ficha con el procesador, la RAM y el disco que has montado. ¿Cambiarías la pieza o el sistema?'],
     [/choca con los módulos/, 'Es un problema de espacio, no de tipo de memoria. Compara la altura del módulo con el hueco que deja el disipador sobre las ranuras. ¿Qué cambiarías: la RAM por una de perfil bajo o el disipador?'],
     [/fuente no encaja/, 'Aquí no importan los vatios, sino el tamaño. Las fuentes tienen formatos (ATX, SFX…) igual que las placas. ¿Qué formato admite la caja y cuál tiene tu fuente?'],
     [/conectores PCIe para la gráfica|conector de alimentación de la gráfica/, 'La ranura de la placa sólo da una parte de la energía: el resto llega por cables desde la fuente. Compara los conectores que pide la gráfica con los que ofrece la fuente, en tipo y en cantidad.'],

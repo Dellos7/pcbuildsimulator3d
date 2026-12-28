@@ -6,7 +6,7 @@
 import * as THREE from '../../vendor/three.module.min.js';
 import { OrbitControls } from '../../vendor/OrbitControls.js';
 import { planBuild } from './placement.js';
-import { arrangeTable, createPart } from './parts.js';
+import { arrangeTable, createPart, videoCable } from './parts.js';
 import { studioEnvironment } from './materials.js';
 
 const ACCENT = new THREE.Color('#1d6fe0');
@@ -73,27 +73,38 @@ export function initScene(container, hooks = {}) {
   const rig = new THREE.Group();
   scene.add(rig);
 
+  // Resplandor del RGB dentro de la torre. Siempre está en la escena, con
+  // intensidad 0, porque añadir y quitar luces obliga a recompilar los materiales.
+  const rgbLight = new THREE.PointLight(0xffffff, 0, 45);
+  scene.add(rgbLight);
+  let powered = false, fanSpeed = 0, hue = 0;
+
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   let hovered = null, selectedUid = null, explode = 0, parts = [], userMovedCamera = false;
-  let hidden = new Set();
+  let hidden = new Set(), link = null, layout = null;
 
   // ------------------------------------------------------------ reconstruir
+  function discard(c) {
+    c.removeFromParent();
+    c.traverse(o => {
+      o.userData.dispose?.();
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
+    });
+  }
+
   function render(build, opts = {}) {
     explode = opts.explode ?? explode;
-    while (rig.children.length) {
-      const c = rig.children[0];
-      rig.remove(c);
-      c.traverse(o => {
-        if (o.geometry) o.geometry.dispose();
-        if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
-      });
-    }
+    while (rig.children.length) discard(rig.children[0]);
     parts = [];
+    link = null;
     hovered = null;
+    powered = false;                             // las piezas nuevas nacen apagadas
     hooks.onHover?.(null);
 
     const { L, parts: plan } = planBuild(build.items);
+    layout = L;
     // La caja primero, para que el resto se dibuje encima.
     const ordered = [...plan].sort((a, b) => (b.comp.cat === 'case') - (a.comp.cat === 'case'));
     for (const { item, comp, ctx } of ordered) {
@@ -110,16 +121,69 @@ export function initScene(container, hooks = {}) {
     // Centramos el montaje sobre el origen para que la órbita sea cómoda.
     rig.position.set(-(L.caseX0 + L.box.w / 2), 0, -L.box.d / 2);
     rig.userData.centerY = L.box.h / 2;
+    setVideo(build.video);
     applyExplode();
     applySelection();
     fitCamera(!userMovedCamera);
+  }
+
+  /** Cable de la pantalla. Sólo aparece al elegir salida y conector. */
+  function setVideo({ source, port } = {}) {
+    if (link) discard(link.group);
+    link = null;
+    const of = cat => parts.find(g => g.userData.cat === cat) || null;
+    const monitor = of('monitor');
+    if (!monitor || !source || !port) return;
+    // Se calcula con las piezas en su sitio, sin despiece ni centrado.
+    const from = of(source), ends = [from, monitor].filter(Boolean), at = ends.map(g => g.position.clone());
+    const home = rig.position.clone();
+    rig.position.set(0, 0, 0);
+    ends.forEach(g => g.position.copy(g.userData.base));
+    rig.updateMatrixWorld(true);
+    link = { group: videoCable(from, monitor, port, layout), ends };
+    ends.forEach((g, i) => g.position.copy(at[i]));
+    rig.position.copy(home);
+    rig.add(link.group);
+    showLink();
+  }
+
+  /** Como los demás cables, se esconde en el despiece; y si falta un extremo a la vista. */
+  function showLink() {
+    if (link) link.group.visible = explode < 0.02 && link.ends.every(g => g.visible);
   }
 
   /** Oculta piezas sin quitarlas del montaje (para poder mirar dentro). */
   function setHidden(uids) {
     hidden = uids instanceof Set ? uids : new Set(uids);
     for (const g of parts) g.visible = !hidden.has(g.userData.uid);
+    showLink();
     fitCamera(!userMovedCamera);
+  }
+
+  /** Corriente y pantalla del equipo. `screen` es una de las fases de screen.js. */
+  function setPower(on, screen = 'off', info) {
+    powered = on;
+    rig.traverse(o => {
+      if (o.userData.litOnly) o.visible = on;
+      o.userData.show?.(screen, info);
+    });
+    rgbLight.position.set(0, rig.userData.centerY || 20, 0);
+  }
+
+  /** Giro de los ventiladores y cambio de color, sólo con corriente. */
+  function animate(dt) {
+    fanSpeed += ((powered ? 14 : 0) - fanSpeed) * Math.min(1, dt * (powered ? 1.6 : 0.9));   // cogen y pierden velocidad poco a poco
+    hue = (hue + dt * 0.12) % 1;
+    let rgb = false;
+    rig.traverse(o => {
+      const u = o.userData;
+      if (u.isFan) { if (fanSpeed > 0.01) o.rotation.z += dt * fanSpeed; return; }
+      if (!powered || !(u.rgbSpin || u.rgbHue)) return;
+      if (u.rgbSpin) o.rotation.z += dt * 1.6; else o.material.color.setHSL(hue, 1, 0.6);
+      rgb = true;
+    });
+    rgbLight.intensity = rgb ? 260 : 0;
+    if (rgb) rgbLight.color.setHSL(hue, 1, 0.6);
   }
 
   function applyExplode() {
@@ -128,6 +192,7 @@ export function initScene(container, hooks = {}) {
       // Al separar las piezas los cables quedarían colgando en el aire.
       g.traverse(o => { if (o.userData.isCable) o.visible = explode < 0.02; });
     }
+    showLink();
   }
 
   function setExplode(v) { explode = v; applyExplode(); fitCamera(true, true); }
@@ -251,10 +316,10 @@ export function initScene(container, hooks = {}) {
     requestAnimationFrame(loop);
     timer.update();
     const dt = Math.min(timer.getDelta(), 0.05);
-    rig.traverse(o => { if (o.userData.isFan) o.rotation.z += dt * 6; });
+    animate(dt);
     controls.update();
     renderer.render(scene, camera);
   })();
 
-  return { render, setSelected, setExplode, setHidden, resetCamera };
+  return { render, setSelected, setExplode, setHidden, setPower, setVideo, resetCamera };
 }

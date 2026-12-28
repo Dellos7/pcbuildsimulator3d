@@ -19,7 +19,9 @@ export const CATEGORIES = [
   { id: 'fan',         name: 'Ventiladores de caja',   icon: '🌀', max: 10, color: '#6b7280' },
   { id: 'expansion',   name: 'Tarjetas de expansión',  icon: '📶', max: 4,  color: '#2f4858' },
   { id: 'optical',     name: 'Unidad óptica',          icon: '💿', max: 1,  color: '#4b5563' },
-  { id: 'monitor',     name: 'Monitor / Pantalla',     icon: '🖥️', max: 1,  color: '#384b65' }
+  { id: 'monitor',     name: 'Monitor / Pantalla',     icon: '🖥️', max: 1,  color: '#384b65' },
+  // No es una pieza: se instala en el almacenamiento, así que no se dibuja en la torre.
+  { id: 'os',          name: 'Sistema operativo',      icon: '💽', max: 1,  color: '#5a6b8c' }
 ];
 
 export const CAT = Object.fromEntries(CATEGORIES.map(c => [c.id, c]));
@@ -72,7 +74,8 @@ export const SPEC_FIELDS = {
     ['tdp', 'Consumo (TDP)', v => v + ' W'],
     ['memTypes', 'RAM compatible', v => v.join(' o ')],
     ['igpu', 'Gráfica integrada', v => v ? v : 'No tiene'],
-    ['includedCooler', 'Disipador incluido', v => v ? 'Sí' : 'No']
+    ['includedCooler', 'Disipador incluido', v => v ? 'Sí' : 'No'],
+    ['win11', 'Admitida por Windows 11', v => v ? 'Sí' : 'No']
   ],
   cooler: [
     ['type', 'Tipo', v => v],
@@ -138,6 +141,15 @@ export const SPEC_FIELDS = {
     ['kind', 'Tipo', v => v],
     ['interface', 'Interfaz', v => v],
     ['format', 'Bahía necesaria', v => v]
+  ],
+  os: [
+    ['family', 'Familia', v => v],
+    ['license', 'Licencia', v => v],
+    ['transfer', 'Se puede pasar a otro PC', v => v],
+    ['minRamGb', 'RAM mínima', v => v + ' GB'],
+    ['minDiskGb', 'Espacio mínimo en disco', v => v + ' GB'],
+    ['cpu', 'Procesador', v => v],
+    ['use', 'Indicado para', v => v]
   ]
 };
 
@@ -184,6 +196,11 @@ export const PRICE_DATE = 'diciembre de 2026';
 
 // price: precio en tiendas de España. priceEst: true si es una estimación
 // (pieza descatalogada, genérica o que no se encontró a la venta).
+const FREE_LICENSE = { license: 'Gratuita y de código abierto', transfer: 'Sí, en todos los que quieras' };
+const RETAIL_LICENSE = { license: 'Completa (retail)', transfer: 'Sí, si la quitas del anterior' };
+const OEM_LICENSE = { license: 'OEM, para equipos nuevos', transfer: 'No: se liga a la placa base', oem: true };
+const WIN11_CPU = 'Intel de 8.ª generación, AMD Ryzen 2000 o posterior';
+
 export const COMPONENTS = [
   // ------------------------------------------------------------------ CAJAS
   { id: 'case-h5flow', cat: 'case', name: 'NZXT H5 Flow', brand: 'NZXT', price: 113, color: '#e8eaee',
@@ -324,7 +341,7 @@ export const COMPONENTS = [
              igpu: 'Intel UHD 770', includedCooler: false } },
   { id: 'cpu-i3-6100', cat: 'cpu', name: 'Intel Core i3-6100 (antiguo, 2015)', brand: 'Intel', price: 30, priceEst: true, color: '#c3ccd8',
     specs: { socket: 'LGA1151', cores: 2, threads: 4, baseGhz: 3.7, boostGhz: 3.7, tdp: 51, memTypes: ['DDR4'],
-             igpu: 'Intel HD 530', includedCooler: true } },
+             igpu: 'Intel HD 530', includedCooler: true, win11: false } },
 
   // ---------------------------------------------------------- REFRIGERACIÓN
   { id: 'cool-wraith', cat: 'cooler', name: 'AMD Wraith Stealth (el que viene con la CPU)', brand: 'AMD', price: 0, color: '#808388',
@@ -493,6 +510,10 @@ export const COMPONENTS = [
     specs: { sizeMm: 120, rpm: 2000, rgb: false, connector: '4 pines PWM' } },
   { id: 'fan-sp140rgb', cat: 'fan', name: 'Corsair iCUE SP140 RGB 140 mm', brand: 'Corsair', price: 27, priceEst: true, color: '#7d8593',
     specs: { sizeMm: 140, rpm: 1400, rgb: true, connector: '4 pines PWM + RGB' } },
+  { id: 'fan-p12-argb', cat: 'fan', name: 'Arctic P12 PWM PST A-RGB 120 mm', brand: 'Arctic', price: 12, priceEst: true, color: '#5b6270',
+    specs: { sizeMm: 120, rpm: 2000, rgb: true, connector: '4 pines PWM + A-RGB 5 V' } },
+  { id: 'fan-sickleflow-argb', cat: 'fan', name: 'Cooler Master SickleFlow 120 ARGB', brand: 'Cooler Master', price: 18, priceEst: true, color: '#6a717c',
+    specs: { sizeMm: 120, rpm: 1800, rgb: true, connector: '4 pines PWM + A-RGB 5 V' } },
   { id: 'fan-basic120', cat: 'fan', name: 'Ventilador genérico 120 mm', brand: 'Genérica', price: 5, priceEst: true, color: '#6a717c',
     specs: { sizeMm: 120, rpm: 1200, rgb: false, connector: '3 pines' } },
 
@@ -524,7 +545,25 @@ export const COMPONENTS = [
   { id: 'monitor-multi', cat: 'monitor', name: 'Pantalla Full HD 24" — HDMI / DP / VGA', brand: 'Genérica', price: 150, priceEst: true, color: '#303844',
     specs: { inches: 24, resolution: '1920 × 1080', refreshHz: 60, videoPorts: ['HDMI', 'DisplayPort', 'VGA'], watts: 25 } },
   { id: 'monitor-dvi', cat: 'monitor', name: 'Pantalla de oficina 22" — DVI-D / VGA', brand: 'Genérica', price: 80, priceEst: true, color: '#303844',
-    specs: { inches: 22, resolution: '1920 × 1080', refreshHz: 60, videoPorts: ['DVI-D', 'VGA'], watts: 22 } }
+    specs: { inches: 22, resolution: '1920 × 1080', refreshHz: 60, videoPorts: ['DVI-D', 'VGA'], watts: 22 } },
+
+  // ------------------------------------------------------ SISTEMA OPERATIVO
+  { id: 'os-win11-home', cat: 'os', name: 'Windows 11 Home', brand: 'Microsoft', price: 145, color: '#2f9bf0',
+    specs: { family: 'Windows', ...RETAIL_LICENSE, minRamGb: 4, minDiskGb: 64, cpu: WIN11_CPU, use: 'Casa, estudios y juegos', logo: 'windows' } },
+  { id: 'os-win11-home-oem', cat: 'os', name: 'Windows 11 Home (OEM)', brand: 'Microsoft', price: 96, color: '#2f9bf0',
+    specs: { family: 'Windows', ...OEM_LICENSE, minRamGb: 4, minDiskGb: 64, cpu: WIN11_CPU, use: 'Casa, estudios y juegos', logo: 'windows' } },
+  { id: 'os-win11-pro', cat: 'os', name: 'Windows 11 Pro', brand: 'Microsoft', price: 235, color: '#2f9bf0',
+    specs: { family: 'Windows', ...RETAIL_LICENSE, minRamGb: 4, minDiskGb: 64, cpu: WIN11_CPU, use: 'Empresas: dominio, cifrado y escritorio remoto', logo: 'windows' } },
+  { id: 'os-win11-pro-oem', cat: 'os', name: 'Windows 11 Pro (OEM)', brand: 'Microsoft', price: 113, color: '#2f9bf0',
+    specs: { family: 'Windows', ...OEM_LICENSE, minRamGb: 4, minDiskGb: 64, cpu: WIN11_CPU, use: 'Empresas: dominio, cifrado y escritorio remoto', logo: 'windows' } },
+  { id: 'os-ubuntu', cat: 'os', name: 'Ubuntu 26.04 LTS', brand: 'Canonical', price: 0, color: '#e95420',
+    specs: { family: 'Linux', ...FREE_LICENSE, minRamGb: 6, minDiskGb: 25, cpu: 'De 64 bits', use: 'Uso general, programación e IA', logo: 'ubuntu' } },
+  { id: 'os-mint', cat: 'os', name: 'Linux Mint 27', brand: 'Linux Mint', price: 0, color: '#69b53f',
+    specs: { family: 'Linux', ...FREE_LICENSE, minRamGb: 2, minDiskGb: 20, cpu: 'De 64 bits', use: 'Quien viene de Windows y equipos modestos', logo: 'mint' } },
+  { id: 'os-debian', cat: 'os', name: 'Debian 13', brand: 'Debian', price: 0, color: '#d70a53',
+    specs: { family: 'Linux', ...FREE_LICENSE, minRamGb: 1, minDiskGb: 10, cpu: 'De 64 bits', use: 'Servidores y equipos que deben ser muy estables', logo: 'debian' } },
+  { id: 'os-fedora', cat: 'os', name: 'Fedora Workstation', brand: 'Fedora', price: 0, color: '#3c6eb4',
+    specs: { family: 'Linux', ...FREE_LICENSE, minRamGb: 2, minDiskGb: 20, cpu: 'De 64 bits', use: 'Programación, con las versiones más recientes', logo: 'fedora' } }
 ];
 
 for (const c of COMPONENTS) {
@@ -533,6 +572,8 @@ for (const c of COMPONENTS) {
     c.specs.pcieX16 = c.specs.pcieSlots.filter(s => s.size === 16).length;
     c.specs.pcieSmall = c.specs.pcieSlots.filter(s => s.size < 16).length;
   }
+  // Windows 11 sólo admite Intel de 8.ª generación o Ryzen 2000 en adelante.
+  if (c.cat === 'cpu') c.specs.win11 ??= true;
   // Perfil común HDMI/DP para las GPU: comprobar la variante exacta en una compra real.
   if (c.cat === 'gpu') c.specs.videoPorts ??= ['HDMI', 'DisplayPort'];
 }
@@ -571,6 +612,7 @@ export function shortSummary(c) {
     case 'expansion': return s.slotType;
     case 'monitor': return s.inches + '" · ' + describePorts(s.videoPorts);
     case 'optical': return s.kind;
+    case 'os': return s.family + ' · ' + (s.oem ? 'licencia OEM' : c.price ? 'licencia completa' : 'gratuito');
     default: return '';
   }
 }

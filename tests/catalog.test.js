@@ -19,7 +19,7 @@ test('No hay identificadores repetidos y toda gráfica indica VRAM, medidas y co
 });
 
 test('Todo tiene precio y los estimados se distinguen de los de tienda', () => {
-  for (const c of COMPONENTS) assert.ok(Number.isInteger(c.price) && (c.price > 0 || c.specs.stock), c.name);
+  for (const c of COMPONENTS) assert.ok(Number.isInteger(c.price) && (c.price > 0 || c.specs.stock || c.specs.family === 'Linux'), c.name);
   assert.equal(formatPrice(10000), '10.000 €');
   assert.equal(formatPrice(40, true), '≈ 40 €');
   assert.equal(RAM_KITS.find(k => k.id === 'kit-ddr4-64').priceEst, true);

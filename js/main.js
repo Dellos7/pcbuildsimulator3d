@@ -5,8 +5,10 @@
 
 import { CATEGORIES, CAT, COMPONENTS, BY_ID, KIT_BY_ID, PRICE_DATE, RAM_KITS, SPEC_FIELDS, formatPrice, shortPower, shortSummary, searchText } from './data/catalog.js';
 import { checkBuild, estimatePower, missingMainParts, totalPrice } from './compat.js';
+import { powerOn } from './power.js';
 import * as store from './store.js';
 import { initScene } from './scene/scene.js';
+import { drawScreen } from './scene/screen.js';
 import { parseBuildFile, exportBuildFile, MAX_FILE_BYTES, MAX_WHY } from './build-file.js';
 import { AIDS, VERDICTS, ZONES, countAids, learningHint, verdictOf, zoneOf } from './learning.js';
 
@@ -27,7 +29,7 @@ try { scene = initScene($('#canvas'), {
 }); } catch (error) {
   console.error('No se pudo iniciar WebGL:', error);
   $('#canvas').append(el('p', 'webgl-error', 'No se pudo iniciar la vista 3D. Activa la aceleración gráfica o prueba otro navegador. Puedes seguir usando las fichas y la comprobación.'));
-  scene = { render() {}, setSelected() {}, setExplode() {}, setHidden() {}, resetCamera() {} };
+  scene = { render() {}, setSelected() {}, setExplode() {}, setHidden() {}, setPower() {}, setVideo() {}, resetCamera() {} };
 }
 
 let selectedUid = null;
@@ -62,6 +64,7 @@ function buildCatalogMenu() {
       for (const kit of RAM_KITS) det.append(makeCard(kit));
       det.append(el('div', 'cat-sub', 'Módulos sueltos'));
     }
+    if (cat.id === 'os') det.append(el('p', 'cat-note', 'Opcional. No es una pieza: se instala en la unidad de almacenamiento. Compara la licencia y los requisitos de cada uno: la OEM es más barata, pero ¿a cambio de qué?'));
     for (const comp of items) det.append(makeCard(comp));
     const empty = el('p', 'cat-empty', 'Ninguna pieza cumple el filtro.');
     empty.hidden = true;
@@ -106,7 +109,7 @@ function specList(comp) {
   return specs;
 }
 
-const priceText = comp => comp.price === 0 ? 'Incluido con la CPU' : formatPrice(comp.price, comp.priceEst);
+const priceText = comp => comp.price ? formatPrice(comp.price, comp.priceEst) : comp.cat === 'os' ? 'Gratis' : 'Incluido con la CPU';
 
 /** La misma ficha, en grande y centrada en la pantalla. */
 function openSpecs(comp) {
@@ -253,7 +256,9 @@ function renderBuildList(build) {
       }));
       // Leer o copiar un dato de la ficha no debe seleccionar la pieza en el 3D.
       sheet.addEventListener('click', ev => ev.stopPropagation());
-      row.append(txt, eye, del, sheet);
+      row.append(txt);
+      if (cat.id !== 'os') row.append(eye);    // el sistema operativo no se dibuja
+      row.append(del, sheet);
       if (oculta) row.classList.add('hiddenpart');
       row.addEventListener('click', () => selectItem(item.uid));
       row.tabIndex = 0;
@@ -325,7 +330,7 @@ function toast(msg, kind = '') {
 // -------------------------------------------------- comprobar compatibilidad
 // Hasta tener las piezas principales no se comprueba nada: así se razona el
 // equipo entero en lugar de ir probando pieza a pieza. No se dice cuáles faltan.
-function openIncomplete(missing) {
+function openIncomplete(missing, title = 'Aún no se puede comprobar') {
   const n = missing.length, body = el('div');
   body.append(el('p', null, n === 1 ? 'Todavía falta 1 pieza principal para tener un ordenador completo.'
                                     : 'Todavía faltan ' + n + ' piezas principales para tener un ordenador completo.'));
@@ -334,7 +339,7 @@ function openIncomplete(missing) {
   missing.forEach(p => list.append(el('li', null, p.clue)));
   help.append(el('summary', null, 'Necesito una pista'), list);
   body.append(help);
-  openModal('Aún no se puede comprobar', body, [{ label: 'Seguir montando', cls: 'btn-primary', onClick: c => c() }]);
+  openModal(title, body, [{ label: 'Seguir montando', cls: 'btn-primary', onClick: c => c() }]);
 }
 
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
@@ -536,6 +541,41 @@ function renderCheckSummary(result) {
   if (!result.errors && !result.warnings) mk('ok', 'Todo compatible');
 }
 
+// -------------------------------------------------------- prueba de encendido
+// Enseña el síntoma, no la causa: el diagnóstico es cosa del alumnado.
+let powerTimers = [];
+function powerStep({ on, screen }, { info, hasScreen }) {
+  scene.setPower(on, screen, info);
+  $('#btn-power').textContent = on ? '⏻ Apagar' : '⏻ Encender';
+  $('#btn-power').setAttribute('aria-pressed', on);
+  const view = $('#power-screen');
+  view.hidden = !hasScreen;
+  drawScreen(view.getContext('2d'), view.width, view.height, screen, info);
+}
+function powerOff() {
+  powerTimers.forEach(clearTimeout); powerTimers = [];
+  if ($('#power-card').hidden) return;
+  $('#power-card').hidden = true;
+  powerStep({ on: false, screen: 'off' }, { info: {}, hasScreen: false });
+}
+$('#btn-power').addEventListener('click', () => {
+  if ($('#btn-power').getAttribute('aria-pressed') === 'true') return powerOff();
+  const build = store.getBuild();
+  if (!build.items.length) return toast('Monta algunas piezas antes de encender', 'warn');
+  const missing = missingMainParts(build);
+  if (missing.length) return openIncomplete(missing, 'Aún no se puede encender');
+  powerOff();
+  const result = powerOn(build), text = $('#power-text');
+  $('#power-card').hidden = false;
+  text.replaceChildren(el('h3', null, 'Encendiendo…'));
+  result.steps.forEach((s, n) => powerTimers.push(setTimeout(() => {
+    powerStep(s, result);
+    if (n < result.steps.length - 1) return;
+    text.replaceChildren(el('h3', null, result.title), el('p', null, result.text), el('p', 'power-ask', result.ask));
+  }, s.ms)));
+});
+$('#power-close').addEventListener('click', powerOff);
+
 // ------------------------------------------------------------- guardar/abrir
 $('#btn-save').addEventListener('click', () => {
   if (!store.getBuild().items.length) return toast('El montaje está vacío', 'warn');
@@ -641,7 +681,7 @@ $('#btn-import').addEventListener('click', () => {
       const candidate = parseBuildFile(await file.text());
       if (currentRead !== readId || !modal.open || !input.isConnected) return;
       draft = candidate;
-      status.textContent = candidate.items.length + ' piezas · ' + totalPrice(candidate).toLocaleString('es-ES') + ' €. Se conservarán las elecciones de vídeo, las explicaciones y ' + plural(candidate.checks.length, 'comprobación registrada', 'comprobaciones registradas') + '.';
+      status.textContent = candidate.items.length + ' elementos · ' + totalPrice(candidate).toLocaleString('es-ES') + ' €. Se conservarán las elecciones de vídeo, las explicaciones y ' + plural(candidate.checks.length, 'comprobación registrada', 'comprobaciones registradas') + '.';
       const preview = el('div', 'import-preview');
       const list = el('ul');
       candidate.items.forEach(i => list.append(el('li', null, BY_ID[i.compId].name)));
@@ -703,6 +743,8 @@ $('#btn-help').addEventListener('click', () => {
       <li>Usa el control <b>Vista despiezada</b> para separar las piezas y ver dónde va cada una.</li>
       <li>Cuando creas que el montaje está bien, pulsa <b>Comprobar compatibilidad</b>. Sólo funciona cuando ya están todas las piezas principales.</li>
       <li>Primero <b>predices</b> el resultado. Después sabrás cuántos problemas hay, y en cada uno puedes pedir la <b>zona</b>, una <b>pista</b> o la <b>explicación</b>.</li>
+      <li>Pulsa <b>⏻ Encender</b> para ver qué haría el ordenador. Te enseña el síntoma, como en un taller: la causa la buscas tú.</li>
+      <li>El <b>sistema operativo</b> es opcional y suma al precio si la licencia es de pago. Sin él, el equipo enciende pero no carga nada.</li>
       <li>Fíjate en el 3D: una pieza que queda levantada o sobre la mesa te está diciendo algo.</li>
     </ul>
     <div class="section-title">Qué se comprueba</div>
@@ -741,12 +783,14 @@ store.subscribe((build, change) => {
   if (change.kind === 'visibility') {
     renderBuildList(build); scene.setHidden(store.getHidden()); return;
   }
-  // Toda modificación de piezas o conexiones invalida el resultado anterior.
+  // Toda modificación de piezas o conexiones invalida el resultado anterior. Y se
+  // hace con el equipo apagado, como en la realidad.
+  powerOff();
   flagged = new Set(); lastCheck = null; $('#check-summary').hidden = true;
   $('#video-settings').hidden = !build.items.some(i => BY_ID[i.compId].cat === 'monitor');
   $('#video-source').value = build.video.source;
   $('#video-port').value = build.video.port;
-  if (change.kind === 'video') { renderBuildList(build); return; }
+  if (change.kind === 'video') { renderBuildList(build); scene.setVideo(build.video); return; }
   // Contadores del menú lateral
   for (const cat of CATEGORIES) {
     const n = build.items.filter(i => BY_ID[i.compId].cat === cat.id).length;
@@ -754,7 +798,7 @@ store.subscribe((build, change) => {
     if (badge) { badge.textContent = n; badge.classList.toggle('zero', n === 0); }
   }
   // Totales
-  $('#total-parts').textContent = build.items.length;
+  $('#total-parts').textContent = build.items.filter(i => BY_ID[i.compId].cat !== 'os').length;
   $('#total-price').textContent = formatPrice(totalPrice(build), build.items.some(i => BY_ID[i.compId].priceEst));
   $('#total-watts').textContent = estimatePower(build).total + ' W';
   $('#empty-hint').hidden = build.items.length > 0;

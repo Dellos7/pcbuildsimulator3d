@@ -86,9 +86,30 @@ al revisarlos, cambia también `PRICE_DATE` en `js/data/catalog.js`.
   - **RTX A5000 y 4000 Ada:** precios de Estados Unidos y un anuncio de segunda mano. Son las
     cifras menos fiables.
   - **Ventiladores, tarjetas de expansión, grabadoras y monitores:** no se han revisado y
-    conservan su precio anterior, salvo el Noctua NF-A12x25.
+    conservan su precio anterior, salvo el Noctua NF-A12x25. En los dos ventiladores A-RGB de 120 mm
+    es una estimación propia: del Arctic no se encontró precio actual, y el SickleFlow se
+    vende por unos 15-24 € en tiendas europeas.
 - **RAM:** cada módulo de Corsair cuesta la mitad de su kit de dos, para que el kit salga a
   su precio real. Un módulo suelto suele ser más caro.
+
+## Sistemas operativos
+
+| Sistema | Precio | Mínimos | Fuente |
+|---|---|---|---|
+| Windows 11 Home / Pro, completa | 145 € / 235 € | 4 GB de RAM, 64 GB de disco, CPU de la lista de Microsoft | [Requisitos](https://learn.microsoft.com/windows/whats-new/windows-11-requirements), [precios](https://www.pccomponentes.com/microsoft-windows-11-home-64bits-oem) (apartado «Más modelos») |
+| Windows 11 Home / Pro, OEM | 96 € / 113 € | Los mismos | [PCBox](https://www.pcbox.com/product/kw9-00656-win-11-home-64bit-spanish-1pk-dsp-oei-d-vd), [AppInformática](https://www.appinformatica.com/product/kw9-00656-win-11-home-64bit-spanish-1pk-dsp-oei-d-vd) |
+| Ubuntu 26.04 LTS | 0 € | 6 GB, 25 GB | [Ubuntu](https://documentation.ubuntu.com/release-notes/26.04/) |
+| Linux Mint 27 | 0 € | 2 GB, 20 GB | [UbuntuHandbook](https://ubuntuhandbook.org/index.php/2026/12/linux-mint-27-released-ubuntu-26-04-package-base-cinnamon-6-8/) |
+| Debian 13 (con escritorio) | 0 € | 1 GB, 10 GB | [Debian](https://www.debian.org/releases/trixie/amd64/ch03s04.en.html) |
+| Fedora Workstation | 0 € | 2 GB, 20 GB | [Fedora](https://hedgedoc.gnome.org/s/d6ZDEqHIH) |
+
+- La licencia completa (*retail*) se puede pasar a otro equipo; la OEM queda ligada a la placa base.
+- El precio OEM es el del producto oficial en DVD (KW9-00656 y FQC-10552), que en otras tiendas va de 86 a
+  154 €. No se incluyen las claves digitales de 18-50 € de tiendas de terceros: no se ha podido
+  comprobar su procedencia.
+- Sólo se comprueba el procesador con Windows 11. La RAM y el disco mínimos son informativos, y no se
+  simulan TPM 2.0 ni arranque seguro.
+- Los logotipos son dibujos simplificados con fin educativo; las marcas son de sus propietarios.
 
 ## Vatios de los procesadores
 

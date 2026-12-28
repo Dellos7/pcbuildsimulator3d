@@ -225,6 +225,24 @@ export const videoPinsTexture = type => cache('vpins:' + type, () => makeTex(256
   }
 }, { clamp: true }));
 
+/** Halo de un ventilador RGB: rueda de color que se desvanece hacia dentro y hacia fuera. */
+export const rgbHaloTexture = () => cache('rgbhalo', () => makeTex(256, 256, (x, w) => {
+  const c = w / 2;
+  for (let i = 0; i < 120; i++) {
+    x.fillStyle = 'hsl(' + i * 3 + ',100%,55%)';
+    x.beginPath(); x.moveTo(c, c); x.arc(c, c, c, i / 120 * Math.PI * 2, (i + 1.4) / 120 * Math.PI * 2); x.fill();
+  }
+  const fade = x.createRadialGradient(c, c, 0, c, c, c);
+  for (const [at, a] of [[0, 0.1], [0.3, 0.12], [0.8, 0.65], [0.9, 0.5], [1, 0]]) fade.addColorStop(at, 'rgba(0,0,0,' + a + ')');
+  x.globalCompositeOperation = 'destination-in';
+  x.fillStyle = fade; x.fillRect(0, 0, w, w);
+}, { clamp: true }));
+
+/** Arcoíris continuo a lo largo de un anillo. */
+export const rainbowTexture = () => cache('rainbow', () => makeTex(256, 4, (x, w, h) => {
+  for (let i = 0; i < w; i++) { x.fillStyle = 'hsl(' + i / w * 360 + ',100%,58%)'; x.fillRect(i, 0, 1, h); }
+}));
+
 /**
  * Etiqueta adhesiva genérica. `lines` es una lista de
  * { text, size, y, x, color, weight, mono } en proporción (0-1) del lienzo.

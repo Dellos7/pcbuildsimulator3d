@@ -15,6 +15,7 @@ import * as THREE from '../../vendor/three.module.min.js';
 import * as M from './materials.js';
 import { describePorts } from '../data/connectivity.js';
 import { MB_PCB_X, fanDepth, psuSize } from './placement.js';
+import { drawScreen } from './screen.js';
 import { IO_WIDTH, VIDEO_PORT_SIZE, gpuPortLayout, rearIoLayout } from './ports.js';
 
 // Un toque del color de la marca ayuda a distinguir las piezas de un vistazo.
@@ -165,10 +166,10 @@ const insideCase = L => new THREE.Box3(new THREE.Vector3(L.caseX0, 0.15, 0.15),
   new THREE.Vector3(L.right, L.box.h - 0.15, L.box.d - 0.9));
 
 /** Cable trenzado siguiendo una curva suave entre dos puntos. */
-function cable(g, points, radius, color, room) {
+function cable(g, points, radius, color, room, segments = 30) {
   const curve = new CableCurve(points.map(p => new THREE.Vector3(p[0], p[1], p[2])),
     room?.clone().expandByScalar(-radius - 0.05));
-  const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 30, radius, 8, false),
+  const m = new THREE.Mesh(new THREE.TubeGeometry(curve, segments, radius, 8, false),
     rubber(color, { rough: 0.85 }));
   m.castShadow = true;
   m.userData.isCable = true;                   // se esconden en la vista despiezada
@@ -328,11 +329,30 @@ function fanMesh(size, opts = {}) {
   }
   if (opts.rgb) {                                                  // anillo difusor
     const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 0.86, 0.16, 8, 40),
-      mat('#cfe0ff', { emissive: '#4f8cff', rough: 0.25 }));
+      mat('#dfe5ec', { rough: 0.35 }));                            // apagado, es plástico blanco
     ring.position.z = depth * 0.42;
     g.add(ring);
+    const glow = litOnly(new THREE.Mesh(new THREE.TorusGeometry(r * 0.86, 0.19, 8, 60),
+      new THREE.MeshBasicMaterial({ map: M.rainbowTexture(), toneMapped: false })), 'rgbSpin');
+    glow.position.z = depth * 0.42;
+    g.add(glow);
+    for (const side of [1, -1]) {                                  // el resplandor se ve por las dos caras
+      const halo = litOnly(new THREE.Mesh(new THREE.PlaneGeometry(size * 0.98, size * 0.98),
+        new THREE.MeshBasicMaterial({ map: M.rgbHaloTexture(), transparent: true, depthWrite: false,
+          blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false })), 'rgbSpin');
+      halo.position.z = side * (depth * 0.5 + 0.04);
+      g.add(halo);
+    }
   }
   return g;
+}
+
+/** Luz que sólo se ve con el equipo encendido (scene.js cambia `visible`). */
+function litOnly(mesh, animation) {
+  mesh.visible = false;
+  mesh.userData.litOnly = true;
+  if (animation) mesh.userData[animation] = true;
+  return mesh;
 }
 
 /** Bloque de aletas de aluminio: láminas finas separadas unos 2 mm. */
@@ -479,6 +499,10 @@ const builders = {
     pwr.rotation.x = Math.PI / 2;
     pwr.position.set(cx - 2.6, ioY + 0.8, d + 0.05);
     g.add(pwr);
+    const led = litOnly(new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.09, 8, 24),
+      new THREE.MeshBasicMaterial({ color: '#4fb0ff', toneMapped: false })));
+    led.position.set(cx - 2.6, ioY + 0.8, d + 0.2);
+    g.add(led);
     for (let i = 0; i < 2; i++) {
       bx(g, cx - 0.9 + i * 1.5, ioY + 0.45, d - 0.05, 1.2, 0.6, 0.2, mat('#1a5fa8', { rough: 0.5 }), { radius: 0.05 });
     }
@@ -847,7 +871,11 @@ const builders = {
 
     if (rgb) {                                 // difusor luminoso del borde superior
       bx(g, x0 + 0.15, top - 0.85, z - 0.38, spreaderH - 0.3, 0.8, 0.76,
-        mat('#eef3ff', { emissive: '#7aa8ff', rough: 0.15 }), { radius: 0.2 });
+        mat('#eef3ff', { rough: 0.25 }), { radius: 0.2 });
+      const glow = litOnly(new THREE.Mesh(new THREE.BoxGeometry(spreaderH - 0.28, 0.82, 0.78),
+        new THREE.MeshBasicMaterial({ toneMapped: false })), 'rgbHue');
+      glow.position.set(x0 + spreaderH / 2, top - 0.45, z);
+      g.add(glow);
     }
     g.userData.explode = new THREE.Vector3(5.2, 0, 0);
     return g;
@@ -1111,18 +1139,32 @@ const builders = {
     const width = c.specs.inches * 2.54 * ratio / Math.sqrt(ratio * ratio + 1);
     const height = width / ratio;
     const x = L.caseCenterX, z = L.box.d + width / 2 + 7, y = 12 + height / 2;
-    bx(g, x - 1, 0.4, z - 9, 13, 0.7, 18, plastic('#252c36'), { radius: 0.35 });
-    bx(g, x, 1.1, z - 1.2, 2, 15, 2.4, painted('#3c4652'), { radius: 0.3 });
+    bx(g, x - 8, 0.4, z - 9, 14, 0.7, 18, plastic('#252c36'), { radius: 0.35 });
+    bx(g, x - 2.7, 1.1, z - 1.2, 2, 18, 2.4, painted('#3c4652'), { radius: 0.3 });   // el pie va por detrás
     bx(g, x - 0.7, 12, z - width / 2, 1.6, height, width, plastic(c.color), { radius: 0.35 });
-    decal(g, '+x', x + 0.92, y, z, width - 1.6, height - 1.6,
-      M.stickerTexture('screen:' + c.id, 800, 450, '#102744', [
-        { text: 'MI EQUIPO', size: 0.09, y: 0.3, color: '#d9ecff' },
-        { text: c.specs.resolution, size: 0.07, y: 0.46, color: '#81c5ff' },
-        { text: describePorts(c.specs.videoPorts), size: 0.065, y: 0.66, color: '#ffffff' }
-      ]));
-    c.specs.videoPorts.forEach((p, i) => {
-      bx(g, x - 0.92, 14, z - 5 + i * 3.2, 0.25, 1, 2.6, plastic(p === 'VGA' ? '#2865b3' : '#10151c'), { radius: 0.1 });
-    });
+    // Pantalla: se redibuja con cada fase del encendido.
+    const canvas = document.createElement('canvas');
+    canvas.width = 800; canvas.height = Math.round(800 / ratio);
+    const picture = new THREE.CanvasTexture(canvas);
+    picture.colorSpace = THREE.SRGBColorSpace;
+    const label = c.specs.inches + '" · ' + c.specs.resolution + ' · ' + describePorts(c.specs.videoPorts);
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(width - 1.6, height - 1.6),
+      new THREE.MeshBasicMaterial({ map: picture, toneMapped: false }));
+    FACE['+x'](screen);
+    screen.position.set(x + 0.95, y, z);
+    screen.userData.show = (kind, info) => {
+      drawScreen(canvas.getContext('2d'), canvas.width, canvas.height, kind, { ...info, label });
+      picture.needsUpdate = true;
+    };
+    screen.userData.dispose = () => picture.dispose();
+    screen.userData.show('off');
+    g.add(screen);
+    // Entradas de vídeo, detrás y a un lado del pie, mirando hacia atrás (−X).
+    const inputs = new THREE.Group();
+    inputs.rotation.y = Math.PI / 2;
+    inputs.position.set(x - 0.7, 15, z - 4.5);
+    c.specs.videoPorts.forEach((p, i) => videoPort(inputs, p, i * 4.4, 0, 0));
+    g.add(inputs);
     decal(g, '-x', x - 0.95, y + 2, z, width * 0.7, 6,
       M.stickerTexture('monitor-ports:' + c.id, 600, 100, '#202833', [
         { text: describePorts(c.specs.videoPorts), size: 0.3, y: 0.65, color: '#ffffff' }
@@ -1187,4 +1229,70 @@ export function arrangeTable(groups, L) {
     z += size.z + 2;
     column = Math.max(column, size.x);
   }
+}
+
+/** Enchufe y grosor del cable de cada tipo de vídeo. */
+const VIDEO_PLUG = {
+  HDMI: { w: 2, h: 1.1, len: 2.4, r: 0.27, color: '#1a1d23' },
+  DisplayPort: { w: 2.1, h: 1.15, len: 2.6, r: 0.27, color: '#2b2f37' },
+  VGA: { w: 3.2, h: 1.45, len: 3, r: 0.36, color: '#2563b8' },
+  'DVI-D': { w: 3.8, h: 1.5, len: 3, r: 0.38, color: '#e6e9ed' }
+};
+
+/**
+ * Cable de la pantalla, del puerto elegido en la torre a la entrada del monitor.
+ * Si un extremo no tiene ese conector (o falta la pieza), el enchufe se queda
+ * suelto en la mesa: se ve, pero no se avisa.
+ * @param {THREE.Group|null} source  placa base o gráfica elegida
+ * @param {THREE.Group} monitor
+ * @param {string} type  HDMI, DisplayPort, VGA o DVI-D
+ */
+export function videoCable(source, monitor, type, L) {
+  const g = new THREE.Group(), plug = VIDEO_PLUG[type];
+  const socketOf = part => {
+    let port = null;
+    if (!part || part.userData.seat === 'table') return null;
+    part.updateMatrixWorld(true);
+    part.traverse(o => { if (!port && o.userData.videoPort === type) port = o; });
+    return port && { at: port.getWorldPosition(new THREE.Vector3()), turn: port.getWorldQuaternion(new THREE.Quaternion()) };
+  };
+  const lying = (x, z, angle) => ({ at: new THREE.Vector3(x, plug.h / 2 + 0.02, z),
+    turn: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), angle) });
+  const mx = L.caseCenterX, back = L.box.d + 14, floor = plug.r + 0.02, side = L.caseX0 - 6;
+  const out = socketOf(source), into = socketOf(monitor);
+  // Eje +Z del enchufe: por donde sale el cable.
+  const a = out || lying(L.caseX0 + 9, -7, -Math.PI / 2), b = into || lying(mx - 13, back, Math.PI);
+  g.userData.plugged = [!!out, !!into];
+
+  const end = ({ at, turn }) => {
+    const p = new THREE.Group(), dsub = type === 'VGA' || type === 'DVI-D', port = VIDEO_PORT_SIZE[type];
+    const tw = dsub ? port.w * 0.6 : port.w * 0.86, th = dsub ? port.h * 0.62 : port.h * 0.7;
+    bx(p, -tw / 2, -th / 2, -0.55, tw, th, 0.9, alu('#cfd4db', { rough: 0.3 }), { radius: 0.05 });
+    bx(p, -plug.w / 2, -plug.h / 2, 0.28, plug.w, plug.h, plug.len, plastic(plug.color), { radius: 0.18 });
+    const neck = cyl(plug.r * 1.5, 1.2, plastic(plug.color), 12);
+    neck.rotation.x = Math.PI / 2;
+    neck.position.z = 0.28 + plug.len + 0.5;
+    p.add(neck);
+    if (dsub) for (const s of [-1, 1]) {                     // tornillos de sujeción
+      const knob = cyl(0.24, 1.1, plastic('#22262d'), 10);
+      knob.rotation.x = Math.PI / 2;
+      knob.position.set(s * (plug.w / 2 - 0.05), 0, 0.28 + plug.len);
+      p.add(knob);
+    }
+    p.position.copy(at);
+    p.quaternion.copy(turn);
+    g.add(p);
+    const along = d => new THREE.Vector3(0, 0, 0.28 + plug.len + d).applyQuaternion(turn).add(at).toArray();
+    return [along(0.6), along(2.6)];
+  };
+  const [a0, a1] = end(a), [b0, b1] = end(b);
+  // Baja por detrás de la torre, la rodea por el lado de los cables y sube al monitor.
+  const path = [a0, a1,
+    ...(out ? [[a1[0] - 0.5, a1[1] * 0.45, a1[2] - 2.2], [a1[0] - 3, floor, a1[2] - 1.5]] : []),
+    [side + 2, floor, -6.5], [side, floor, 0], [side - 0.6, floor, L.box.d * 0.5], [side, floor, L.box.d],
+    ...(into ? [[mx - 12, floor, b1[2] - 3], [mx - 9.5, b1[1] * 0.45, b1[2]]] : []),
+    b1, b0];
+  const table = new THREE.Box3(new THREE.Vector3(-Infinity, 0, -Infinity), new THREE.Vector3(Infinity, Infinity, Infinity));
+  cable(g, path, plug.r, type === 'DVI-D' ? '#8b929c' : '#23272f', table, 220);
+  return g;
 }

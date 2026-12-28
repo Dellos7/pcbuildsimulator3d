@@ -59,6 +59,13 @@
         <input id="explode" type="range" min="0" max="1" step="0.01" value="0">
       </label>
       <button id="btn-camera" class="btn btn-small">🎥 Centrar vista</button>
+      <button id="btn-power" class="btn btn-small btn-power" aria-pressed="false">⏻ Encender</button>
+    </div>
+
+    <div id="power-card" class="power-card" hidden>
+      <button id="power-close" class="btn btn-ghost btn-small" aria-label="Cerrar la prueba de encendido">✕</button>
+      <canvas id="power-screen" width="480" height="270" aria-hidden="true"></canvas>
+      <div id="power-text" role="status"></div>
     </div>
 
     <div id="tooltip3d" class="tooltip3d" hidden></div>

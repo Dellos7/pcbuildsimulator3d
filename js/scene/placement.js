@@ -187,7 +187,8 @@ function canPowerGpu(psu, gpu) {
  * @param {Array<{uid?:string, compId:string}>} items
  * @returns {{L: object, parts: Array<{item: object, comp: object, ctx: object}>}}
  */
-export function planBuild(items) {
+export function planBuild(allItems) {
+  const items = allItems.filter(i => BY_ID[i.compId].cat !== 'os');   // el software no ocupa sitio
   const comps = items.map(i => BY_ID[i.compId]);
   const of = cat => comps.filter(c => c.cat === cat);
   const [box, mb, gpu, cpu, cooler] = ['case', 'motherboard', 'gpu', 'cpu', 'cooler'].map(c => of(c)[0] || null);

@@ -30,7 +30,9 @@ export function canAdd(kitOrId) {
   const ids = expand(kitOrId), id = ids[0];
   if (!Object.hasOwn(BY_ID, id)) return { ok: false, reason: 'Componente desconocido.' };
   const cat = CAT[BY_ID[id].cat];
-  if (countOf(cat.id) + ids.length > cat.max) return { ok: false, reason: 'No puedes añadir más de ' + cat.max + ' pieza(s) de «' + cat.name + '». Quita una desde el montaje actual.' };
+  if (countOf(cat.id) + ids.length > cat.max) return { ok: false, reason: cat.max === 1
+    ? 'Ya has elegido «' + cat.name + '». Quita antes lo que tienes en el montaje actual.'
+    : 'No puedes añadir más de ' + cat.max + ' piezas de «' + cat.name + '». Quita una desde el montaje actual.' };
   return { ok: true };
 }
 export function add(id) {
