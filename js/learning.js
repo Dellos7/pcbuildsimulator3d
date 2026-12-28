@@ -1,4 +1,47 @@
-// Pistas progresivas: se muestran después de razonar y pedir la comprobación.
+// Ayudas progresivas: se piden de una en una, después de predecir y comprobar.
+
+/** Zonas del equipo. Sirven para predecir dónde falla y como primera ayuda. */
+export const ZONES = [
+  { id: 'cpu', name: 'Procesador y placa base' },
+  { id: 'ram', name: 'Memoria RAM' },
+  { id: 'cooling', name: 'Refrigeración y ventilación' },
+  { id: 'space', name: 'Medidas y espacio en la caja' },
+  { id: 'power', name: 'Alimentación eléctrica' },
+  { id: 'slots', name: 'Discos y ranuras de expansión' },
+  { id: 'video', name: 'Imagen y conexión de la pantalla' }
+];
+
+/** Zona a la que pertenece un problema, según su título. Gana la primera que coincide. */
+export function zoneOf(title) {
+  const rules = [
+    ['power', /potencia|80 Plus|conector(es)? .*(EPS|PCIe|SATA|alimentación)/],
+    ['space', /cabe|demasiado (alto|gruesa)|choca con|encaja en la caja|admite ese radiador|bahía|huecos/],
+    ['cooling', /disipador|refrigeración|ventiladores/],
+    ['ram', /RAM|memoria/],
+    ['video', /pantalla|vídeo/],
+    ['slots', /M\.2|SATA|PCIe|ancho de banda/],
+    ['cpu', /procesador|overclock/]
+  ];
+  return rules.find(([, pattern]) => pattern.test(title))?.[0] || null;
+}
+
+/** Niveles de ayuda de cada problema, de menos a más. El 0 es no haber pedido ninguna. */
+export const AIDS = [
+  { id: 'zone', ask: 'Dime la zona' },
+  { id: 'hint', ask: 'Dame una pista' },
+  { id: 'explanation', ask: 'Explícamelo' }
+];
+/** Cuántos problemas han llegado a cada nivel: [2, 1, 0] → { zone: 2, hint: 1, explanation: 0 }… */
+export const countAids = levels => Object.fromEntries(AIDS.map((a, i) => [a.id, levels.filter(n => n > i).length]));
+
+/** Lo que el alumnado puede predecir y lo que resulta de la comprobación. */
+export const VERDICTS = [
+  { id: 'good', name: 'Todo es compatible', detail: 'Encaja, funciona y no hay nada que mejorar.' },
+  { id: 'mid', name: 'Funcionará, pero hay algo mejorable', detail: 'Ninguna pieza es incompatible, aunque alguna decisión no es la mejor.' },
+  { id: 'bad', name: 'Hay alguna incompatibilidad', detail: 'Alguna pieza no encaja o el equipo no funcionaría.' }
+];
+export const verdictOf = ({ errors, warnings }) => errors ? 'bad' : warnings ? 'mid' : 'good';
+
 export function learningHint(title) {
   // De lo más concreto a lo más general: gana la primera que coincide.
   const hints = [
@@ -13,7 +56,7 @@ export function learningHint(title) {
     [/PCIe|ancho de banda/, 'Compara el tamaño del conector de la tarjeta con las ranuras libres. Una tarjeta pequeña puede entrar en una ranura mayor. Comprueba también las líneas eléctricas y las ranuras tapadas por la gráfica.'],
     [/80 Plus|certificación/, 'Revisa la certificación de eficiencia en la ficha de la fuente. Una fuente 80 PLUS Bronze o Gold ofrece mejor rendimiento eléctrico y más protecciones que una genérica sin certificar.'],
     [/potencia|fuente|EPS|alimentación/, 'Separa dos preguntas: ¿hay vatios suficientes con margen? ¿hay conectores del tipo y cantidad necesarios? Una fuente potente puede carecer del enchufe que necesitas.'],
-    [/alto|cabe|radiador|bahía|huecos/, 'Compara las medidas o el número de huecos, no sólo la marca. Cambia la pieza que excede el límite o busca una caja con espacio suficiente. ¿Qué alternativa conserva mejor tu presupuesto?'],
+    [/alto|gruesa|cabe|radiador|bahía|huecos/, 'Compara las medidas o el número de huecos, no sólo la marca. Cambia la pieza que excede el límite o busca una caja con espacio suficiente. ¿Qué alternativa conserva mejor tu presupuesto?'],
     [/SATA|M\.2/, 'Cada unidad necesita su conexión de datos; los discos SATA también necesitan alimentación. Cuenta puertos y conectores por separado antes de elegir otra placa o fuente.'],
     [/incompleto|Falta/, 'Revisa qué función cumple cada pieza que falta. Añádela y vuelve a comprobar: un montaje completo aún puede tener incompatibilidades.'],
     [/ventiladores/, 'Piensa por dónde entra el aire frío y por dónde sale el caliente. Añade ventilación sin superar los anclajes disponibles de la caja.'],

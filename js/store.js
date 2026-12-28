@@ -1,10 +1,10 @@
 // Estado y persistencia. La visibilidad no cambia la configuración del equipo.
 import { BY_ID, CAT, KIT_BY_ID } from './data/catalog.js';
-import { validateBuild, emptyVideo, emptyNotes } from './build-file.js';
+import { validateBuild, emptyVideo, emptyNotes, MAX_CHECKS } from './build-file.js';
 
 const CURRENT_KEY = 'pcsim3d.actual';
 const SAVED_KEY = 'pcsim3d.guardados';
-let build = { items: [], video: emptyVideo(), notes: emptyNotes() };
+let build = { items: [], video: emptyVideo(), notes: emptyNotes(), checks: [] };
 const listeners = new Set(), hidden = new Set();
 let seq = 0;
 const uid = () => 'p' + Date.now().toString(36) + (++seq).toString(36);
@@ -38,7 +38,7 @@ export function add(id) {
   build.items.push(...expand(id).map(compId => ({ uid: uid(), compId }))); emit(); return { ok: true };
 }
 export function remove(id) { build.items = build.items.filter(i => i.uid !== id); hidden.delete(id); emit(); }
-export function clear() { build = { items: [], video: emptyVideo(), notes: emptyNotes() }; hidden.clear(); emit(); }
+export function clear() { build = { items: [], video: emptyVideo(), notes: emptyNotes(), checks: [] }; hidden.clear(); emit(); }
 export function replaceBuild(data) {
   // Validar antes de mutar: un archivo rechazado conserva el montaje en curso.
   const clean = validateBuild(data);
@@ -48,6 +48,15 @@ export function replaceBuild(data) {
 export function replaceItems(items) { replaceBuild({ items }); }
 export function setVideo(video) { build.video = validateBuild({ ...build, video }).video; emit('video'); }
 export function setNotes(notes) { build.notes = validateBuild({ ...build, notes }).notes; emit('notes'); }
+/** Apunta una comprobación nueva. Si no caben más, se descarta la más antigua. */
+export function addCheck(check) {
+  build.checks = validateBuild({ ...build, checks: [...build.checks, check].slice(-MAX_CHECKS) }).checks; emit('checks');
+}
+/** Actualiza las ayudas pedidas en la última comprobación. */
+export function setLastAids(aids) {
+  const last = build.checks.at(-1); if (!last) return;
+  build.checks = validateBuild({ ...build, checks: [...build.checks.slice(0, -1), { ...last, aids }] }).checks; emit('checks');
+}
 function persistCurrent() {
   try { localStorage.setItem(CURRENT_KEY, JSON.stringify(validateBuild(build))); return true; }
   catch { return false; }

@@ -1,11 +1,30 @@
 // Formato portable: sólo referencias al catálogo, nunca código ni especificaciones externas.
 import { BY_ID, CAT } from './data/catalog.js';
+import { AIDS, VERDICTS, ZONES } from './learning.js';
 
 export const VIDEO_PORTS = ['HDMI', 'DisplayPort', 'VGA', 'DVI-D'];
 export const MAX_FILE_BYTES = 128 * 1024;
 export const emptyVideo = () => ({ source: '', port: '' });
 export const emptyNotes = () => ({ purpose: '', reasoning: '', correction: '' });
+// Registro de comprobaciones: qué se predijo, qué salió y cuánta ayuda se pidió.
+export const MAX_CHECKS = 50, MAX_WHY = 300;
 const record = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+const count = v => Number.isInteger(v) && v >= 0 && v <= 200;
+function validateCheck(c) {
+  const p = c?.prediction;
+  const valid = record(c) && record(p) && record(c.aids)
+    && typeof c.at === 'string' && c.at.length <= 30 && Number.isFinite(Date.parse(c.at))
+    && VERDICTS.some(v => v.id === p.verdict)
+    && Array.isArray(p.zones) && p.zones.length <= ZONES.length && p.zones.every(id => ZONES.some(z => z.id === id))
+    && typeof p.why === 'string' && p.why.length <= MAX_WHY
+    && count(c.errors) && count(c.warnings) && AIDS.every(a => count(c.aids[a.id]));
+  if (!valid) throw new Error('El registro de comprobaciones no es válido.');
+  return {
+    at: c.at, prediction: { verdict: p.verdict, zones: [...new Set(p.zones)], why: p.why },
+    errors: c.errors, warnings: c.warnings, aids: Object.fromEntries(AIDS.map(a => [a.id, c.aids[a.id]]))
+  };
+}
 
 export function validateBuild(data) {
   if (!record(data) || !Array.isArray(data.items)) throw new Error('El montaje debe contener una lista de piezas.');
@@ -29,7 +48,9 @@ export function validateBuild(data) {
     if (typeof value !== 'string' || value.length > 2000) throw new Error('Cada explicación debe ser un texto de hasta 2000 caracteres.');
     cleanNotes[key] = value;
   }
-  return { items, video: { source: video.source, port: video.port }, notes: cleanNotes };
+  const checks = data.checks === undefined ? [] : data.checks;
+  if (!Array.isArray(checks) || checks.length > MAX_CHECKS) throw new Error('El registro de comprobaciones no es válido.');
+  return { items, video: { source: video.source, port: video.port }, notes: cleanNotes, checks: checks.map(validateCheck) };
 }
 export function parseBuildFile(text) {
   if (new TextEncoder().encode(text).length > MAX_FILE_BYTES) throw new Error('El archivo supera los 128 KB.');

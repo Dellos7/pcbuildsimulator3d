@@ -7,8 +7,8 @@ import { CATEGORIES, CAT, COMPONENTS, BY_ID, KIT_BY_ID, PRICE_DATE, RAM_KITS, SP
 import { checkBuild, estimatePower, missingMainParts, totalPrice } from './compat.js';
 import * as store from './store.js';
 import { initScene } from './scene/scene.js';
-import { parseBuildFile, exportBuildFile, MAX_FILE_BYTES } from './build-file.js';
-import { learningHint } from './learning.js';
+import { parseBuildFile, exportBuildFile, MAX_FILE_BYTES, MAX_WHY } from './build-file.js';
+import { AIDS, VERDICTS, ZONES, countAids, learningHint, verdictOf, zoneOf } from './learning.js';
 
 const $ = sel => document.querySelector(sel);
 const el = (tag, cls, text) => {
@@ -31,7 +31,9 @@ try { scene = initScene($('#canvas'), {
 }
 
 let selectedUid = null;
-let flagged = new Set();     // nombres de piezas señaladas por la última comprobación
+const unfolded = new Set();  // uid de las piezas montadas con la ficha desplegada
+let flagged = new Set();     // nombres de piezas señaladas por las explicaciones ya abiertas
+let lastCheck = null;        // comprobación del montaje tal como está ahora: { result, prediction, problems, levels }
 
 // ==========================================================================
 // Menú lateral de componentes
@@ -93,6 +95,45 @@ function gpuChips({ specs: s }) {
   return chips;
 }
 
+function specList(comp) {
+  const specs = el('dl', 'specs');
+  for (const [key, label, fmt] of SPEC_FIELDS[comp.cat]) {
+    if (comp.specs[key] === undefined) continue;
+    const row = el('div');
+    row.append(el('dt', null, label), el('dd', null, String(fmt(comp.specs[key]))));
+    specs.append(row);
+  }
+  return specs;
+}
+
+const priceText = comp => comp.price === 0 ? 'Incluido con la CPU' : formatPrice(comp.price, comp.priceEst);
+
+/** La misma ficha, en grande y centrada en la pantalla. */
+function openSpecs(comp) {
+  const cat = CATEGORIES.find(c => c.id === comp.cat), body = el('div', 'spec-popup');
+  body.append(el('p', 'spec-popup-sub', cat.icon + ' ' + cat.name + ' · ' + priceText(comp)), specList(comp));
+  openModal(comp.name, body, [{ label: 'Cerrar', cls: 'btn-primary', onClick: c => c() }]);
+}
+
+/** Botones y lista de características; sirve para el catálogo y para las piezas montadas. */
+function specSheet(comp, open = false, onToggle) {
+  const bar = el('div', 'card-bar'), more = el('button', 'card-more'), specs = specList(comp);
+  const zoom = el('button', 'card-zoom', '⤢ Ampliar');
+  zoom.title = 'Ver las características en una ventana grande';
+  zoom.setAttribute('aria-label', 'Ampliar características de ' + comp.name);
+  zoom.addEventListener('click', () => openSpecs(comp));
+  bar.append(more, zoom);
+  const show = visible => {
+    specs.hidden = !visible;
+    more.textContent = (visible ? '▴ Ocultar' : '▾ Ver') + ' características';
+    more.setAttribute('aria-expanded', visible);
+    more.setAttribute('aria-label', (visible ? 'Ocultar' : 'Ver') + ' características de ' + comp.name);
+  };
+  more.addEventListener('click', () => { show(specs.hidden); onToggle?.(!specs.hidden); });
+  show(open);
+  return [bar, specs];
+}
+
 function makeCard(comp) {
   const card = el('div', 'card');
   card.draggable = true;
@@ -104,27 +145,14 @@ function makeCard(comp) {
   const txt = el('div', 'card-txt');
   txt.append(el('div', 'card-name', comp.name),
              comp.cat === 'gpu' ? gpuChips(comp) : el('div', 'card-sum', shortSummary(comp)),
-             el('div', 'card-price', comp.price === 0 ? 'Incluido con la CPU' : formatPrice(comp.price, comp.priceEst)));
+             el('div', 'card-price', priceText(comp)));
   const add = el('button', 'card-add', '+');
   add.title = 'Añadir al montaje';
   add.addEventListener('click', ev => { ev.stopPropagation(); tryAdd(comp.id); });
   top.append(txt, add);
   card.append(top);
 
-  const more = el('button', 'card-more', '▾ Ver características');
-  const specs = el('dl', 'specs');
-  specs.hidden = true;
-  for (const [key, label, fmt] of SPEC_FIELDS[comp.cat]) {
-    if (comp.specs[key] === undefined) continue;
-    const row = el('div');
-    row.append(el('dt', null, label), el('dd', null, String(fmt(comp.specs[key]))));
-    specs.append(row);
-  }
-  more.addEventListener('click', () => {
-    specs.hidden = !specs.hidden;
-    more.textContent = (specs.hidden ? '▾ Ver' : '▴ Ocultar') + ' características';
-  });
-  card.append(more, specs);
+  card.append(...specSheet(comp));
 
   card.addEventListener('dragstart', ev => {
     ev.dataTransfer.setData('text/plain', comp.id);
@@ -219,7 +247,13 @@ function renderBuildList(build) {
         store.remove(item.uid);
         toast(comp.name + ' retirado');
       });
-      row.append(txt, eye, del);
+      const sheet = el('div', 'bi-specs');
+      sheet.append(...specSheet(comp, unfolded.has(item.uid), open => {
+        if (open) unfolded.add(item.uid); else unfolded.delete(item.uid);
+      }));
+      // Leer o copiar un dato de la ficha no debe seleccionar la pieza en el 3D.
+      sheet.addEventListener('click', ev => ev.stopPropagation());
+      row.append(txt, eye, del, sheet);
       if (oculta) row.classList.add('hiddenpart');
       row.addEventListener('click', () => selectItem(item.uid));
       row.tabIndex = 0;
@@ -268,6 +302,7 @@ function openModal(title, bodyNode, buttons = []) {
   const body = $('#modal-body');
   body.innerHTML = '';
   body.append(bodyNode);
+  body.scrollTop = 0;
   const foot = $('#modal-foot');
   foot.innerHTML = '';
   for (const b of buttons) {
@@ -302,57 +337,158 @@ function openIncomplete(missing) {
   openModal('Aún no se puede comprobar', body, [{ label: 'Seguir montando', cls: 'btn-primary', onClick: c => c() }]);
 }
 
+const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+const zoneName = id => ZONES.find(z => z.id === id).name;
+const verdictName = id => VERDICTS.find(v => v.id === id).name;
+
 $('#btn-check').addEventListener('click', () => {
   const build = store.getBuild();
   if (!build.items.length) return toast('Monta algunas piezas antes de comprobar', 'warn');
   const missing = missingMainParts(build);
   if (missing.length) return openIncomplete(missing);
-  const result = checkBuild(build);
+  // Si no ha cambiado nada, se vuelve al mismo resultado con las ayudas ya abiertas.
+  if (lastCheck) openResult(); else openPrediction();
+});
 
-  flagged = new Set();
-  for (const i of result.issues) if (i.level === 'error') i.parts.forEach(p => flagged.add(p));
-  renderBuildList(build);
-  renderCheckSummary(result);
-
-  const body = el('div');
-  const v = el('div', 'verdict ' + (result.errors ? 'bad' : result.warnings ? 'mid' : 'good'));
-  if (result.errors) {
-    v.append(document.createTextNode('❌ Hay ' + result.errors + ' incompatibilidad' + (result.errors > 1 ? 'es' : '') + ' que debes resolver antes de utilizar este equipo.'));
-  } else if (result.warnings) {
-    v.append(document.createTextNode('⚠️ No se han detectado incompatibilidades, pero hay ' + result.warnings + ' aviso' + (result.warnings > 1 ? 's' : '') + ' que debes revisar.'));
-  } else {
-    v.append(document.createTextNode('✅ ¡Montaje compatible! Todas las piezas encajan entre sí.'));
+// Primero se predice: comparar lo que se esperaba con lo que sale es lo que enseña.
+function openPrediction() {
+  const body = el('div', 'predict');
+  body.append(el('p', null, 'Antes de ver el resultado, repasa las fichas y decide: ¿qué crees que va a salir?'));
+  let verdict = '';
+  const options = el('fieldset');
+  options.append(el('legend', null, 'Mi predicción'));
+  const where = el('fieldset');
+  where.hidden = true;
+  where.append(el('legend', null, '¿En qué zona? (opcional, puedes marcar varias)'));
+  for (const v of VERDICTS) {
+    const label = el('label', 'choice'), input = el('input'), txt = el('span');
+    input.type = 'radio'; input.name = 'verdict'; input.value = v.id;
+    txt.append(el('b', null, v.name), el('small', null, v.detail));
+    label.append(input, txt); options.append(label);
+    input.addEventListener('change', () => {
+      verdict = v.id; where.hidden = verdict === 'good'; $('#modal-foot').lastChild.disabled = false;
+    });
   }
-  v.append(el('small', null, 'Las piezas con problemas aparecen marcadas en rojo en la lista del montaje.'));
+  for (const z of ZONES) {
+    const label = el('label', 'choice small'), input = el('input');
+    input.type = 'checkbox'; input.value = z.id;
+    label.append(input, el('span', null, z.name)); where.append(label);
+  }
+  const field = el('label', 'note-field', '¿Por qué lo crees? (opcional)'), why = el('textarea');
+  why.rows = 2; why.maxLength = MAX_WHY;
+  field.append(why);
+  body.append(options, where, field);
+  openModal('Tu predicción', body, [
+    { label: 'Seguir montando', onClick: c => c() },
+    { label: 'Ver el resultado', cls: 'btn-primary', onClick: () => {
+      const zones = verdict === 'good' ? [] : [...where.querySelectorAll('input:checked')].map(i => i.value);
+      runCheck({ verdict, zones, why: why.value.trim() });
+    } }
+  ]);
+  $('#modal-foot').lastChild.disabled = true;
+}
+
+function runCheck(prediction) {
+  const result = checkBuild(store.getBuild());
+  const problems = ['error', 'warning'].flatMap(level => result.issues.filter(i => i.level === level));
+  lastCheck = { result, prediction, problems, levels: problems.map(() => 0) };
+  store.addCheck({ at: new Date().toISOString(), prediction, errors: result.errors, warnings: result.warnings, aids: countAids(lastCheck.levels) });
+  renderCheckSummary(result);
+  openResult();
+}
+
+function openResult() {
+  const { result, prediction, problems, levels } = lastCheck;
+  const actual = verdictOf(result), hit = prediction.verdict === actual;
+  const body = el('div');
+
+  const v = el('div', 'verdict ' + actual);
+  if (result.errors) {
+    v.append('❌ Hay ' + plural(result.errors, 'incompatibilidad', 'incompatibilidades') +
+      (result.warnings ? ' y ' + plural(result.warnings, 'aviso', 'avisos') : '') + '.');
+  } else if (result.warnings) {
+    v.append('⚠️ No hay incompatibilidades, pero sí ' + plural(result.warnings, 'aviso', 'avisos') + '.');
+  } else v.append('✅ ¡Montaje compatible! Todas las piezas encajan entre sí.');
+  v.append(el('small', null, (hit ? '🎯 Has acertado. ' : '🤔 No es lo que esperabas. ') + 'Tu predicción: «' + verdictName(prediction.verdict) + '».' +
+    (hit || !problems.length ? '' : ' ¿Qué se te pudo pasar por alto?')));
   body.append(v);
 
-  const order = { error: 0, warning: 1, info: 2, ok: 3 };
-  const titles = { error: 'Incompatibilidades', warning: 'Avisos', info: 'Información', ok: 'Comprobaciones correctas' };
-  let lastLevel = null;
-  for (const i of [...result.issues].sort((a, b) => order[a.level] - order[b.level])) {
-    if (i.level !== lastLevel) {
-      body.append(el('div', 'section-title', titles[i.level]));
-      lastLevel = i.level;
-    }
-    const card = el('div', 'issue ' + i.level);
-    const icon = { error: '❌', warning: '⚠️', info: 'ℹ️', ok: '✅' }[i.level];
-    const h = el('h4');
-    h.append(el('span', null, icon), el('span', null, i.title));
-    card.append(h, el('p', null, i.detail));
-    if (i.level === 'error' || i.level === 'warning') {
-      const hint = learningHint(i.title);
-      const help = el('details', 'learning-hint');
-      help.append(el('summary', null, 'Pista para resolverlo'), el('p', null, hint));
-      card.append(help);
-    }
+  const report = el('div');
+  if (problems.length) {
+    body.append(el('p', 'aid-intro', 'Intenta encontrar cada problema en las fichas y en el 3D. Si te atascas, pide solo la ayuda que necesites: queda anotada en «Mis decisiones».'));
+    problems.forEach((_, n) => body.append(problemCard(n, showReport)));
+  }
+  body.append(report);
+  showReport();
+
+  // Lo que está bien delataría por descarte lo que está mal: se enseña al final.
+  function showReport() {
+    report.innerHTML = '';
+    if (levels.some(n => n < AIDS.length)) {
+      report.append(el('p', 'hint-power', 'La lista de lo que sí es compatible aparecerá cuando resuelvas los problemas o abras todas las explicaciones.'));
+    } else report.append(fullReport(result));
+  }
+  openModal('Resultado de la comprobación', body, [{ label: 'Volver al montaje', cls: 'btn-primary', onClick: c => c() }]);
+}
+
+/** Tarjeta de un problema: empieza cerrada y se abre nivel a nivel. */
+function problemCard(n, onChange) {
+  const { result, prediction, problems, levels } = lastCheck, own = lastCheck;
+  const i = problems[n], isError = i.level === 'error', level = levels[n];
+  const card = el('div', 'issue ' + i.level);
+  const label = isError ? 'Incompatibilidad ' + (n + 1) : 'Aviso ' + (n + 1 - result.errors);
+  const h = el('h4');
+  h.append(el('span', null, isError ? '❌' : '⚠️'), el('span', null, label + (level >= 3 ? ': ' + i.title : '')));
+  card.append(h);
+
+  const zone = zoneOf(i.title);
+  if (level >= 1) card.append(el('p', null, 'Zona: ' + zoneName(zone) + '.' + (prediction.zones.includes(zone) ? ' 🎯 La habías señalado.' : '')));
+  if (level >= 2) card.append(el('p', 'aid-hint', 'Pista: ' + learningHint(i.title)));
+  if (level >= 3) {
+    card.append(el('p', 'aid-why', i.detail));
     if (i.parts.length) {
       const p = el('div', 'parts');
       [...new Set(i.parts)].forEach(name => p.append(el('span', null, name)));
       card.append(p);
     }
-    body.append(card);
   }
+  if (level < AIDS.length) {
+    const ask = el('button', 'btn btn-small aid-ask', AIDS[level].ask);
+    ask.setAttribute('aria-label', AIDS[level].ask + ': ' + label);
+    ask.addEventListener('click', () => {
+      if (own !== lastCheck) return;
+      levels[n]++;
+      store.setLastAids(countAids(levels));
+      flagExplained();
+      const next = problemCard(n, onChange);
+      card.replaceWith(next);
+      next.tabIndex = -1;
+      (next.querySelector('.aid-ask') || next).focus();
+      onChange();
+    });
+    card.append(ask);
+  }
+  return card;
+}
 
+/** Marca en rojo solo las piezas de las incompatibilidades ya explicadas. */
+function flagExplained() {
+  flagged = new Set(lastCheck.problems.flatMap((i, n) => i.level === 'error' && lastCheck.levels[n] >= AIDS.length ? i.parts : []));
+  renderBuildList(store.getBuild());
+}
+
+function fullReport(result) {
+  const body = el('div');
+  for (const [level, title, icon] of [['info', 'Información', 'ℹ️'], ['ok', 'Comprobaciones correctas', '✅']]) {
+    const list = result.issues.filter(i => i.level === level);
+    if (list.length) body.append(el('div', 'section-title', title));
+    for (const i of list) {
+      const card = el('div', 'issue ' + level), h = el('h4');
+      h.append(el('span', null, icon), el('span', null, i.title));
+      card.append(h, el('p', null, i.detail));
+      body.append(card);
+    }
+  }
   body.append(el('div', 'section-title', 'Consumo estimado'));
   const table = el('table', 'power');
   for (const [name, w] of result.power.rows) {
@@ -367,9 +503,28 @@ $('#btn-check').addEventListener('click', () => {
   body.append(table);
   body.append(el('p', 'hint-power', 'La potencia de la torre es una estimación didáctica, no una medición: el TDP y los límites de potencia no equivalen al consumo en todo momento.'));
   if (result.power.external) body.append(el('p', null, 'Pantalla: unos ' + result.power.external + ' W adicionales en el enchufe, fuera de la fuente de la torre.'));
+  return body;
+}
 
-  openModal('Resultado de la comprobación', body, [{ label: 'Cerrar', cls: 'btn-primary', onClick: c => c() }]);
-});
+/** Historial de comprobaciones, para que alumnado y docente vean la evolución. */
+function checkHistory(checks) {
+  const box = el('div');
+  box.append(el('div', 'section-title', 'Mis comprobaciones'));
+  if (!checks.length) { box.append(el('p', 'hint-power', 'Todavía no has comprobado este montaje.')); return box; }
+  const list = el('ol', 'check-log');
+  for (const c of checks) {
+    const li = el('li'), { prediction: p, aids } = c, actual = verdictOf(c);
+    const used = [plural(aids.zone, 'zona', 'zonas'), plural(aids.hint, 'pista', 'pistas'), plural(aids.explanation, 'explicación', 'explicaciones')];
+    li.append(el('b', null, (p.verdict === actual ? '🎯 Predicción acertada' : '🤔 Predicción fallida') + ' · ' + new Date(c.at).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })),
+      el('div', null, 'Esperaba: ' + verdictName(p.verdict) + (p.zones.length ? ' (' + p.zones.map(zoneName).join(', ') + ')' : '') + '.'));
+    if (p.why) li.append(el('div', null, '«' + p.why + '»'));
+    li.append(el('div', null, 'Resultado: ' + plural(c.errors, 'incompatibilidad', 'incompatibilidades') + ' y ' + plural(c.warnings, 'aviso', 'avisos') + '.' +
+      (c.errors + c.warnings ? ' Ayudas: ' + used.join(', ') + '.' : '')));
+    list.append(li);
+  }
+  box.append(list);
+  return box;
+}
 
 function renderCheckSummary(result) {
   const box = $('#check-summary');
@@ -456,7 +611,7 @@ $('#btn-export').addEventListener('click', () => {
   link.download = 'montaje-pc-' + new Date().toISOString().slice(0, 10) + '.json';
   document.body.append(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  toast('Montaje exportado. Incluye tus explicaciones de «Mis decisiones».');
+  toast('Montaje exportado. Incluye «Mis decisiones» y tus comprobaciones.');
 });
 
 $('#btn-import').addEventListener('click', () => {
@@ -486,7 +641,7 @@ $('#btn-import').addEventListener('click', () => {
       const candidate = parseBuildFile(await file.text());
       if (currentRead !== readId || !modal.open || !input.isConnected) return;
       draft = candidate;
-      status.textContent = candidate.items.length + ' piezas · ' + totalPrice(candidate).toLocaleString('es-ES') + ' €. Se conservarán las elecciones de vídeo y las explicaciones del archivo.';
+      status.textContent = candidate.items.length + ' piezas · ' + totalPrice(candidate).toLocaleString('es-ES') + ' €. Se conservarán las elecciones de vídeo, las explicaciones y ' + plural(candidate.checks.length, 'comprobación registrada', 'comprobaciones registradas') + '.';
       const preview = el('div', 'import-preview');
       const list = el('ul');
       candidate.items.forEach(i => list.append(el('li', null, BY_ID[i.compId].name)));
@@ -509,6 +664,7 @@ $('#btn-notes').addEventListener('click', () => {
     input.rows = 3; input.maxLength = 2000; input.value = store.getBuild().notes[key];
     field.append(input); body.append(field); inputs[key] = input;
   }
+  body.append(checkHistory(store.getBuild().checks));
   openModal('Mis decisiones', body, [{ label: 'Cancelar', onClick: close => close() }, {
     label: 'Guardar explicaciones', cls: 'btn-primary', onClick: close => {
       store.setNotes(Object.fromEntries(Object.entries(inputs).map(([k, input]) => [k, input.value])));
@@ -542,8 +698,11 @@ $('#btn-help').addEventListener('click', () => {
       <li><b>Arrastra</b> la pieza al centro (o pulsa <b>+</b>) para montarla.</li>
       <li>Gira la vista arrastrando con el ratón, acerca con la rueda y mueve con el botón derecho.</li>
       <li>Pincha una pieza en el 3D o en la lista de la derecha para resaltarla; con la <b>✕</b> la quitas.</li>
+      <li>En la lista de la derecha también tienes <b>Ver características</b>: abre varias fichas a la vez para comparar las piezas que has montado.</li>
+      <li>Con <b>⤢ Ampliar</b> ves la ficha en grande, en el centro de la pantalla.</li>
       <li>Usa el control <b>Vista despiezada</b> para separar las piezas y ver dónde va cada una.</li>
       <li>Cuando creas que el montaje está bien, pulsa <b>Comprobar compatibilidad</b>. Sólo funciona cuando ya están todas las piezas principales.</li>
+      <li>Primero <b>predices</b> el resultado. Después sabrás cuántos problemas hay, y en cada uno puedes pedir la <b>zona</b>, una <b>pista</b> o la <b>explicación</b>.</li>
       <li>Fíjate en el 3D: una pieza que queda levantada o sobre la mesa te está diciendo algo.</li>
     </ul>
     <div class="section-title">Qué se comprueba</div>
@@ -558,8 +717,8 @@ $('#btn-help').addEventListener('click', () => {
       <li>Si el cable elegido coincide con la salida de vídeo y con la entrada de la pantalla. Las salidas de la placa necesitan una CPU con gráfica integrada.</li>
     </ul>
     <p><b>Importante:</b> el simulador <u>no avisa</u> mientras montas. Primero razona tú si las piezas
-    encajan y después comprueba el resultado. Abre las pistas si necesitas ayuda para corregir un error.</p>
-    <p>Usa <b>Mis decisiones</b> para justificar lo que haces. <b>Exportar</b> e <b>Importar</b> permiten llevar piezas, conexión y explicaciones en un archivo JSON.</p>`;
+    encajan y después comprueba el resultado. Equivocarse al predecir no resta: sirve para ver qué te faltaba por mirar.</p>
+    <p>Usa <b>Mis decisiones</b> para justificar lo que haces. <b>Exportar</b> e <b>Importar</b> permiten llevar piezas, conexión, explicaciones y comprobaciones en un archivo JSON.</p>`;
   openModal('Cómo funciona el simulador', body, [{ label: 'Entendido', cls: 'btn-primary', onClick: c => c() }]);
 });
 
@@ -578,12 +737,12 @@ store.subscribe((build, change) => {
   if (!change.persisted && !storageWarningShown) {
     storageWarningShown = true; toast('El navegador no puede conservar los cambios. Exporta tu montaje a JSON.', 'warn');
   }
-  if (change.kind === 'notes') return;
+  if (change.kind === 'notes' || change.kind === 'checks') return;
   if (change.kind === 'visibility') {
     renderBuildList(build); scene.setHidden(store.getHidden()); return;
   }
   // Toda modificación de piezas o conexiones invalida el resultado anterior.
-  flagged = new Set(); $('#check-summary').hidden = true;
+  flagged = new Set(); lastCheck = null; $('#check-summary').hidden = true;
   $('#video-settings').hidden = !build.items.some(i => BY_ID[i.compId].cat === 'monitor');
   $('#video-source').value = build.video.source;
   $('#video-port').value = build.video.port;

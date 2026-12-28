@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkBuild, estimatePower, missingMainParts, totalPrice } from '../js/compat.js';
-import { learningHint } from '../js/learning.js';
+import { readFileSync } from 'node:fs';
+import { ZONES, countAids, learningHint, verdictOf, zoneOf } from '../js/learning.js';
 import { COMPONENTS, BY_ID } from '../js/data/catalog.js';
 import { allocateExpansion } from '../js/data/connectivity.js';
 const build = (ids, video = { source: 'motherboard', port: 'HDMI' }) => ({ items: ids.map(compId => ({ compId })), video });
@@ -98,4 +99,28 @@ test('Cada pista habla del problema que acompaña', () => {
     ['No hay ranuras PCIe suficientes', /ranuras libres/], ['La RAM no es del tipo que admite la placa', /generación DDR/],
     ['El procesador no encaja en el socket de la placa', /mismo socket/], ['La fuente no da la potencia necesaria', /vatios suficientes/]
   ]) assert.match(learningHint(title), expected, title);
+});
+test('Cada problema tiene su zona y una pista propia, sin caer en la genérica', () => {
+  const source = readFileSync(new URL('../js/compat.js', import.meta.url), 'utf8');
+  const titles = [...source.matchAll(/issue\((?:equiv \? 'warning' : )?'(?:error|warning)', '([^']+)'/g)].map(m => m[1]).filter(t => t !== 'El montaje está incompleto');
+  assert.ok(titles.length >= 45, 'solo se han leído ' + titles.length + ' títulos');
+  const generic = learningHint('');
+  for (const t of titles) {
+    assert.ok(ZONES.some(z => z.id === zoneOf(t)), 'sin zona: ' + t);
+    assert.notEqual(learningHint(t), generic, 'sin pista: ' + t);
+  }
+  const expected = {
+    'El procesador no encaja en el socket de la placa': 'cpu', 'No podrás hacer overclock': 'cpu', 'Placa de gama baja para un procesador potente': 'cpu',
+    'El procesador no soporta ese tipo de memoria': 'ram', 'No hay ranuras de RAM suficientes': 'ram',
+    'El disipador no tiene anclaje para ese socket': 'cooling', 'No has puesto ventiladores de caja': 'cooling',
+    'La fuente no encaja en la caja': 'space', 'El disipador choca con los módulos de RAM': 'space', 'La placa base no cabe en la caja': 'space',
+    'Falta el conector de alimentación de la gráfica': 'power', 'Faltan conectores PCIe para la gráfica': 'power', 'Faltan conectores SATA de alimentación': 'power', 'Faltan conectores EPS para la placa base': 'power',
+    'No hay puertos SATA suficientes en la placa': 'slots', 'La placa no tiene ranura PCIe x16': 'slots', 'No hay ranuras M.2 suficientes': 'slots',
+    'No hay salida de vídeo': 'video', 'Falta una pantalla para utilizar el equipo': 'video', 'El cable de vídeo no coincide con los puertos': 'video'
+  };
+  for (const [t, zone] of Object.entries(expected)) { assert.ok(titles.includes(t), t); assert.equal(zoneOf(t), zone, t); }
+});
+test('El veredicto y el recuento de ayudas salen del resultado y de los niveles abiertos', () => {
+  assert.deepEqual([{ errors: 1, warnings: 2 }, { errors: 0, warnings: 2 }, { errors: 0, warnings: 0 }].map(verdictOf), ['bad', 'mid', 'good']);
+  assert.deepEqual(countAids([0, 1, 3]), { zone: 2, hint: 1, explanation: 1 });
 });

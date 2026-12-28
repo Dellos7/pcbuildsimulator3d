@@ -30,14 +30,22 @@ en `index.html`**: hace falta servirla desde un servidor web (aunque sea local).
 - **Derecha:** las piezas montadas. Al pinchar una, se resalta en el 3D; con el 👁 se
   esconde del dibujo sin desmontarla (útil para quitar la caja o la gráfica de en medio
   y ver lo que hay detrás), y con la ✕ se quita del todo.
+  **Ver características** despliega la ficha completa de cada pieza montada; se pueden
+  dejar varias abiertas para compararlas (por ejemplo, la CPU con la placa base).
+  **⤢ Ampliar**, también en el catálogo, muestra la ficha en grande en el centro de la
+  pantalla: es cómodo para leerla o para comentarla en el proyector.
   En el 3D también se puede pinchar directamente sobre una pieza aunque esté dentro de
   la torre: la caja no se lleva el clic.
 - **Lo que no encaja se ve, pero no se dice:** una CPU de otro socket o una RAM de otra
   generación quedan levantadas sobre su conector, y lo que no tiene sitio (sin ranura
   libre, sin bahía, una fuente de otro formato…) se queda en la mesa junto a la torre.
   No aparece ningún mensaje: es el alumno quien tiene que fijarse y preguntarse por qué.
-- **Comprobar compatibilidad:** el simulador *no avisa* mientras se monta. Sólo al
-  pulsar el botón se explican, una a una, las incompatibilidades y los avisos.
+- **Comprobar compatibilidad:** el simulador *no avisa* mientras se monta. Al pulsar
+  el botón, el alumno predice primero el resultado y, si quiere, la zona del fallo y el
+  porqué. Después ve cuántas incompatibilidades y avisos hay, sin decir cuáles. En cada
+  uno puede pedir, por este orden, la zona, una pista y la explicación; las piezas sólo se
+  marcan en rojo al abrir la explicación. La lista de lo que sí es compatible sale al
+  final, porque delataría los fallos por descarte.
   Para poder comprobar hay que haber puesto antes las piezas principales: caja, placa
   base, procesador, RAM, almacenamiento y fuente. Si falta alguna, se dice cuántas, no
   cuáles, y se puede pedir una pista sobre la función que está sin cubrir. La gráfica y
@@ -48,9 +56,10 @@ en `index.html`**: hace falta servirla desde un servidor web (aunque sea local).
   en el panel derecho. Se comparan HDMI, DisplayPort, D-SUB/VGA y DVI-D. Las
   salidas de la placa necesitan una CPU con gráfica integrada. Los adaptadores
   y los límites de resolución/Hz no se simulan.
-- **Pistas / Mis decisiones:** tras comprobar, abre las pistas para corregir los
-  errores y escribe tus explicaciones. Se conservan con el montaje.
-- **Exportar / Importar:** intercambia JSON con piezas, conexión y explicaciones.
+- **Mis decisiones:** el alumno escribe sus explicaciones y ve el historial de sus
+  comprobaciones: qué predijo, qué salió y cuántas ayudas pidió. Se conserva con el montaje.
+- **Exportar / Importar:** intercambia JSON con piezas, conexión, explicaciones y
+  comprobaciones.
   La importación valida el archivo (máximo 128 KB), muestra una vista previa y
   requiere pulsar «Importar y sustituir». Un archivo inválido conserva el montaje
   actual; un archivo estructuralmente válido puede contener incompatibilidades.
@@ -59,8 +68,8 @@ en `index.html`**: hace falta servirla desde un servidor web (aunque sea local).
 
 ## Archivos y aprendizaje
 
-El JSON usa `format: "pcsim3d"`, `version: 1` y `build` con `items`, `video` y
-`notes`. Sólo acepta IDs del catálogo y límites por categoría. Los UID, precios
+El JSON usa `format: "pcsim3d"`, `version: 1` y `build` con `items`, `video`,
+`notes` y `checks` (las últimas 50 comprobaciones). Sólo acepta IDs del catálogo y límites por categoría. Los UID, precios
 y especificaciones externos no se importan. Los guardados locales anteriores,
 que sólo tenían `items`, siguen siendo compatibles.
 
@@ -94,7 +103,7 @@ en cada push o pull request. La revisión visual WebGL se hace en navegador.
 | `js/store.js` | Estado del montaje y guardado en localStorage. |
 | `js/build-file.js` | Validación y formato JSON portable. |
 | `js/data/connectivity.js` | Puertos, ranuras y asignación de tarjetas PCIe. |
-| `js/learning.js` | Pistas progresivas para resolver errores. |
+| `js/learning.js` | Zonas, pistas y niveles de ayuda. Si añades una regla a `js/compat.js`, `npm test` avisa si su problema no tiene zona o pista. |
 | `js/main.js` | Interfaz: menús, lista, diálogos. |
 | `vendor/` | Three.js (licencia MIT), incluido para funcionar sin internet. |
 

@@ -7,7 +7,11 @@
   pieza a pieza: antes hay que pensar un equipo completo.
 - Observar el 3D: lo que no encaja queda levantado o en la mesa, sin mensaje. Una buena
   pregunta de clase es «¿por qué esa pieza no ha entrado?».
-- Abrir una pista progresiva para decidir cómo corregirlo.
+- Predecir antes de ver el resultado: si el equipo es compatible, dónde fallaría y por qué.
+- Pedir ayuda por niveles en cada problema: zona, pista y explicación. Así se puede
+  exigir más o menos según el grupo («hoy, sólo hasta la pista»).
+- Revisar en «Mis decisiones» el historial de comprobaciones: predicción, resultado y
+  ayudas usadas. Viaja con el JSON, de modo que se ve al importar la entrega.
 - Elegir la salida y el cable de la pantalla. Aprender que la placa proporciona
   conectores, pero necesita una CPU con gráfica integrada para generar imagen.
 - Justificar el uso del equipo, las decisiones y las correcciones en «Mis decisiones».
@@ -15,8 +19,8 @@
 
 ## Actividades recomendadas
 
-1. **Predecir antes de comprobar.** El alumno escribe qué combinaciones cree que
-   fallarán y por qué, compara el resultado y explica qué cambió en su razonamiento.
+1. **Predecir antes de comprobar.** El alumno marca en la aplicación qué cree que
+   fallará y por qué, compara el resultado y explica qué cambió en su razonamiento.
 2. **Reparar un equipo.** Entregar un JSON deliberadamente incompatible. Pedir la
    corrección mínima y justificar por qué no hace falta sustituir otras piezas.
 3. **Retos diferentes.** Asignar uso, presupuesto orientativo, pantalla ya disponible
@@ -33,6 +37,11 @@
 Una rúbrica posible: 40 % justificación técnica, 30 % diagnóstico y corrección,
 20 % cumplimiento del encargo y 10 % claridad de la explicación. Ajustarla al
 nivel del grupo. Un JSON que da «compatible» no acredita por sí solo aprendizaje.
+
+El historial de comprobaciones sirve para conversar, no para poner nota directamente: si
+las ayudas o los fallos al predecir restan, el alumnado dejará de pedirlas y de arriesgar.
+Es más útil fijarse en la evolución, por ejemplo si cada vez necesita menos ayuda. El
+historial se vacía al reiniciar el montaje y, como el resto del JSON, se puede editar.
 
 ## JSON, copia e IA
 
@@ -55,7 +64,6 @@ la autoría intelectual ni detecta automáticamente IA. No está implementado aq
 ## Próximas mejoras propuestas (no implementadas)
 
 - Retos con presupuesto y restricciones, y rúbricas visibles antes de empezar.
-- Pregunta de predicción opcional antes de comprobar, seguida de reflexión.
 - Comparativa antes/después de corregir un error, para explicar la consecuencia.
 - Cableado interactivo y reconocimiento visual de los conectores.
 - Glosario contextual de socket, controlador de memoria, PCIe, TDP y señal de vídeo.

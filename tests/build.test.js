@@ -1,6 +1,6 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { exportBuildFile, parseBuildFile, validateBuild, MAX_FILE_BYTES } from '../js/build-file.js';
+import { exportBuildFile, parseBuildFile, validateBuild, MAX_CHECKS, MAX_FILE_BYTES, MAX_WHY } from '../js/build-file.js';
 import * as store from '../js/store.js';
 
 const items = (...ids) => ids.map(compId => ({ compId }));
@@ -52,4 +52,26 @@ test('Visibilidad y notas emiten eventos distintos a cambios de piezas o cable',
   store.add('cpu-12400'); store.toggleHidden(store.getBuild().items[0].uid);
   store.setVideo({ source: 'motherboard', port: 'HDMI' }); store.setNotes({ purpose: 'Aula' });
   unsubscribe(); assert.deepEqual(kinds, ['init', 'build', 'visibility', 'video', 'notes']);
+});
+const check = (extra = {}) => ({ at: '2026-12-28T10:00:00.000Z', prediction: { verdict: 'bad', zones: ['ram'], why: 'DDR4 en placa DDR5' }, errors: 2, warnings: 1, aids: { zone: 1, hint: 0, explanation: 0 }, ...extra });
+test('Predicciones y ayudas se guardan, se exportan y se vacían al reiniciar', () => {
+  const kinds = []; const unsubscribe = store.subscribe((build, change) => kinds.push(change.kind));
+  store.add('cpu-12400'); store.addCheck(check()); store.setLastAids({ zone: 3, hint: 2, explanation: 1 }); unsubscribe();
+  assert.deepEqual(kinds, ['init', 'build', 'checks', 'checks']);
+  const { checks } = parseBuildFile(exportBuildFile(store.getBuild()));
+  assert.deepEqual(checks, [check({ aids: { zone: 3, hint: 2, explanation: 1 } })]);
+  store.restoreCurrent(); assert.deepEqual(store.getBuild().checks, checks);
+  store.add('mb-h610m'); assert.equal(store.getBuild().checks.length, 1);
+  store.clear(); assert.deepEqual(store.getBuild().checks, []);
+});
+test('El registro lleno descarta lo más antiguo y sigue cabiendo en el archivo', () => {
+  for (let i = 0; i < MAX_CHECKS + 3; i++) store.addCheck(check({ errors: i, prediction: { verdict: 'bad', zones: ['cpu', 'ram', 'cooling', 'space', 'power', 'slots', 'video'], why: '€'.repeat(MAX_WHY) } }));
+  assert.equal(store.getBuild().checks.length, MAX_CHECKS); assert.equal(store.getBuild().checks[0].errors, 3);
+  store.setNotes({ purpose: '€'.repeat(2000), reasoning: '€'.repeat(2000), correction: '€'.repeat(2000) });
+  assert.doesNotThrow(() => parseBuildFile(exportBuildFile(store.getBuild())));
+});
+test('Rechaza registros de comprobación mal formados', () => {
+  for (const bad of [null, check({ at: 'ayer' }), check({ errors: -1 }), check({ aids: {} }), check({ prediction: { verdict: 'x', zones: [], why: '' } }), check({ prediction: { verdict: 'bad', zones: ['otra'], why: '' } })]) assert.throws(() => validateBuild({ items: [], checks: [bad] }), /registro/);
+  assert.throws(() => validateBuild({ items: [], checks: Array(MAX_CHECKS + 1).fill(check()) }), /registro/);
+  assert.deepEqual(validateBuild({ items: [] }).checks, []);
 });
