@@ -15,6 +15,25 @@ en `index.html`**: hace falta servirla desde un servidor web (aunque sea local).
   (GitHub Pages, Netlify, el Moodle del centro…). No necesita servidor con PHP ni
   base de datos, ni conexión a internet una vez cargada.
 
+## Los dos modos
+
+Se cambian arriba, en cualquier momento. La guía empieza con la mesa vacía: si hay un montaje, al
+entrar en Aprendizaje se ofrece guardarlo con un nombre antes de quitarlo. Si se sale a Libre a mitad
+de la guía y se vuelve con las mismas piezas, continúa donde estaba; si las piezas han cambiado, se puede
+elegir entre seguir con ellas o empezar de cero.
+
+- **🎓 Aprendizaje:** una guía de 13 pasos acompaña al alumno: para qué quiere el equipo, una
+  pieza por paso y, al final, comprobar y encender. Cada paso explica para qué sirve la pieza
+  (*Aprende*), hace una pregunta con respuesta comentada (*Responde*), dice en qué datos de la
+  ficha fijarse (*Elige*) y pone juntos los datos que hay que contrastar (*Compara*). La guía
+  **no elige piezas ni avisa si algo no encaja**: eso se descubre en el último paso. Para
+  avanzar hay que acertar la pregunta, sin límite de intentos, y montar la pieza. En refrigeración,
+  gráfica, ventiladores y sistema operativo, decidir si hacen falta es parte del ejercicio.
+- **🔧 Libre:** el alumno monta por su cuenta, sin guía.
+
+El avance de la guía se guarda en el navegador, no en el JSON. En un ordenador compartido, pulsa
+**Reiniciar** en Modo Aprendizaje para que el siguiente empiece de cero.
+
 ## Cómo funciona
 
 - **Izquierda:** las piezas, agrupadas por tipo de componente. Cada ficha muestra sus
@@ -119,6 +138,9 @@ en cada push o pull request. La revisión visual WebGL se hace en navegador.
 | `js/build-file.js` | Validación y formato JSON portable. |
 | `js/data/connectivity.js` | Puertos, ranuras y asignación de tarjetas PCIe. |
 | `js/learning.js` | Zonas, pistas y niveles de ayuda. Si añades una regla a `js/compat.js`, `npm test` avisa si su problema no tiene zona o pista. |
+| `js/data/lessons.js` | Textos del Modo Aprendizaje: explicaciones, preguntas y datos que se comparan. **Aquí se cambian o se añaden pasos.** |
+| `js/guide.js` | Lógica del Modo Aprendizaje: qué falta para avanzar, respuestas y tablas de comparación. |
+| `js/guide-view.js` | Panel del Modo Aprendizaje. |
 | `js/main.js` | Interfaz: menús, lista, diálogos. |
 | `vendor/` | Three.js (licencia MIT), incluido para funcionar sin internet. |
 

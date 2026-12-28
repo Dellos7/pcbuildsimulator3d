@@ -2,6 +2,8 @@
 
 ## Lo que ya permite esta versión
 
+- Empezar con el **Modo Aprendizaje**: 13 pasos con explicación, pregunta y comparación de
+  datos. La guía no elige piezas ni avisa de los fallos, así que cada alumno acaba con un equipo distinto.
 - Montar primero y comprobar después, con explicaciones del motivo del error. No se
   puede comprobar hasta tener las seis piezas principales, así que no sirve ir probando
   pieza a pieza: antes hay que pensar un equipo completo.
@@ -22,6 +24,9 @@
 
 ## Actividades recomendadas
 
+0. **Primera sesión con la guía.** Completar el Modo Aprendizaje y anotar, en la página
+   «Compara» de cada paso, qué dato decidió la elección. Repartir usos distintos (oficina,
+   juegos, crear) y comparar después los equipos: ¿por qué son diferentes?
 1. **Predecir antes de comprobar.** El alumno marca en la aplicación qué cree que
    fallará y por qué, compara el resultado y explica qué cambió en su razonamiento.
 2. **Reparar un equipo.** Entregar un JSON deliberadamente incompatible. Pedir la
@@ -72,7 +77,6 @@ la autoría intelectual ni detecta automáticamente IA. No está implementado aq
 
 ## Próximas mejoras propuestas (no implementadas)
 
-- Modo Aprendizaje, con explicaciones guiadas paso a paso.
 - Retos con presupuesto y restricciones, de una lista o en un archivo personalizado para cada
   alumno, y una guía para generarlos con un agente de IA a partir de pocos datos.
 - Comparativa antes/después de corregir un error, para explicar la consecuencia.

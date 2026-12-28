@@ -6,6 +6,7 @@
 import { CATEGORIES, CAT, COMPONENTS, BY_ID, KIT_BY_ID, PRICE_DATE, RAM_KITS, SPEC_FIELDS, formatPrice, shortPower, shortSummary, searchText } from './data/catalog.js';
 import { checkBuild, estimatePower, missingMainParts, totalPrice } from './compat.js';
 import { powerOn } from './power.js';
+import { createGuide } from './guide-view.js';
 import * as store from './store.js';
 import { initScene } from './scene/scene.js';
 import { drawScreen } from './scene/screen.js';
@@ -33,6 +34,7 @@ try { scene = initScene($('#canvas'), {
 }
 
 let selectedUid = null;
+let looked = { cat: null, keys: [] };   // datos de las fichas que resalta el Modo Aprendizaje
 const unfolded = new Set();  // uid de las piezas montadas con la ficha desplegada
 let flagged = new Set();     // nombres de piezas señaladas por las explicaciones ya abiertas
 let lastCheck = null;        // comprobación del montaje tal como está ahora: { result, prediction, problems, levels }
@@ -102,7 +104,8 @@ function specList(comp) {
   const specs = el('dl', 'specs');
   for (const [key, label, fmt] of SPEC_FIELDS[comp.cat]) {
     if (comp.specs[key] === undefined) continue;
-    const row = el('div');
+    const row = el('div', looked.cat === comp.cat && looked.keys.includes(key) ? 'look' : '');
+    row.dataset.key = key;
     row.append(el('dt', null, label), el('dd', null, String(fmt(comp.specs[key]))));
     specs.append(row);
   }
@@ -398,6 +401,7 @@ function runCheck(prediction) {
   const problems = ['error', 'warning'].flatMap(level => result.issues.filter(i => i.level === level));
   lastCheck = { result, prediction, problems, levels: problems.map(() => 0) };
   store.addCheck({ at: new Date().toISOString(), prediction, errors: result.errors, warnings: result.warnings, aids: countAids(lastCheck.levels) });
+  guide.checked(verdictOf(result));
   renderCheckSummary(result);
   openResult();
 }
@@ -572,42 +576,48 @@ $('#btn-power').addEventListener('click', () => {
     powerStep(s, result);
     if (n < result.steps.length - 1) return;
     text.replaceChildren(el('h3', null, result.title), el('p', null, result.text), el('p', 'power-ask', result.ask));
+    guide.powered(result.id);
   }, s.ms)));
 });
 $('#power-close').addEventListener('click', powerOff);
 
 // ------------------------------------------------------------- guardar/abrir
-$('#btn-save').addEventListener('click', () => {
-  if (!store.getBuild().items.length) return toast('El montaje está vacío', 'warn');
-  const body = el('div');
-  body.append(el('p', null, 'Ponle un nombre a este montaje para guardarlo en este ordenador:'));
+function nameInput() {
   const input = el('input');
   input.type = 'text';
   input.value = 'Montaje ' + new Date().toLocaleDateString('es-ES');
-  body.append(input);
-  const close = openModal('Guardar montaje', body, [
-    { label: 'Cancelar', onClick: c => c() },
-    { label: 'Guardar', cls: 'btn-primary', onClick: c => {
-        const name = input.value.trim();
-        if (!name) return;
-        const save = () => {
-          const result = store.saveNamed(name);
-          if (!result.ok) return toast(result.reason, 'warn');
-          modal.close(); toast('Guardado como "' + name + '"');
-        };
-        if (store.listSaved().some(s => s.name === name)) {
-          const warning = el('p', null, 'Ya existe «' + name + '». ¿Quieres sustituirlo por el montaje actual?');
-          openModal('Sustituir montaje guardado', warning, [{ label: 'Cancelar', onClick: close => close() }, { label: 'Sustituir', cls: 'btn-primary', onClick: save }]);
-        } else save();
-      } }
-  ]);
-  input.select();
   input.maxLength = 120;
   input.setAttribute('aria-label', 'Nombre del montaje');
   input.addEventListener('keydown', ev => {
     if (ev.key === 'Enter') { ev.preventDefault(); $('#modal-foot').lastChild.click(); }
   });
-  void close;
+  return input;
+}
+
+/** Guarda con ese nombre, pregunta antes de sustituir otro y, si todo va bien, sigue con done(). */
+function saveBuildAs(text, done) {
+  const name = text.trim();
+  if (!name) return toast('Escribe un nombre para el montaje', 'warn');
+  const save = () => {
+    const result = store.saveNamed(name);
+    if (!result.ok) return toast(result.reason, 'warn');
+    modal.close(); toast('Guardado como "' + name + '"');
+    done?.();
+  };
+  if (!store.listSaved().some(s => s.name === name)) return save();
+  const warning = el('p', null, 'Ya existe «' + name + '». ¿Quieres sustituirlo por el montaje actual?');
+  openModal('Sustituir montaje guardado', warning, [{ label: 'Cancelar', onClick: close => close() }, { label: 'Sustituir', cls: 'btn-primary', onClick: save }]);
+}
+
+$('#btn-save').addEventListener('click', () => {
+  if (!store.getBuild().items.length) return toast('El montaje está vacío', 'warn');
+  const body = el('div'), input = nameInput();
+  body.append(el('p', null, 'Ponle un nombre a este montaje para guardarlo en este ordenador:'), input);
+  openModal('Guardar montaje', body, [
+    { label: 'Cancelar', onClick: c => c() },
+    { label: 'Guardar', cls: 'btn-primary', onClick: () => saveBuildAs(input.value) }
+  ]);
+  input.select();
 });
 
 $('#btn-open').addEventListener('click', () => {
@@ -718,13 +728,13 @@ for (const id of ['video-source', 'video-port']) $('#' + id).addEventListener('c
 });
 
 $('#btn-reset').addEventListener('click', () => {
-  if (!store.getBuild().items.length) return toast('El montaje ya está vacío', 'warn');
+  if (!store.getBuild().items.length && mode !== 'learn') return toast('El montaje ya está vacío', 'warn');
   const body = el('div');
   body.append(el('p', null, '¿Seguro que quieres quitar todas las piezas y empezar de nuevo? ' +
-    'Los montajes que hayas guardado con un nombre no se borran.'));
+    'Los montajes que hayas guardado con un nombre no se borran.' + (mode === 'learn' ? ' La guía también volverá al primer paso.' : '')));
   openModal('Reiniciar el montaje', body, [
     { label: 'Cancelar', onClick: c => c() },
-    { label: 'Sí, reiniciar', cls: 'btn-danger', onClick: c => { store.clear(); c(); toast('Montaje vacío'); } }
+    { label: 'Sí, reiniciar', cls: 'btn-danger', onClick: c => { store.clear(); if (mode === 'learn') guide.restart(); c(); toast('Montaje vacío'); } }
   ]);
 });
 
@@ -732,6 +742,11 @@ $('#btn-help').addEventListener('click', () => {
   const body = el('div');
   body.innerHTML = `
     <p><b>Objetivo:</b> montar un ordenador de sobremesa eligiendo piezas que sean compatibles entre sí.</p>
+    <div class="section-title">Modos</div>
+    <ul>
+      <li><b>🎓 Aprendizaje:</b> una guía te acompaña pieza a pieza. Explica para qué sirve cada una, te hace una pregunta y pone juntos los datos que tienes que comparar. Las piezas las eliges tú.</li>
+      <li><b>🔧 Libre:</b> montas por tu cuenta. Si pasas a Aprendizaje con un montaje a medias, podrás guardarlo antes de empezar la guía.</li>
+    </ul>
     <div class="section-title">Cómo se usa</div>
     <ul>
       <li>Abre una categoría del menú de la izquierda y pulsa <b>Ver características</b> para leer las especificaciones de cada pieza.</li>
@@ -764,6 +779,80 @@ $('#btn-help').addEventListener('click', () => {
   openModal('Cómo funciona el simulador', body, [{ label: 'Entendido', cls: 'btn-primary', onClick: c => c() }]);
 });
 
+// ---------------------------------------------------------- modos de trabajo
+const MODE_KEY = 'pcsim3d.modo';
+let mode = 'free';
+const guide = createGuide($('#guide'), {
+  getBuild: store.getBuild,
+  focusCategory,
+  check: () => $('#btn-check').click(),
+  power: () => { if ($('#btn-power').getAttribute('aria-pressed') !== 'true') $('#btn-power').click(); },
+  finish: openGuideEnd
+});
+
+/** Abre una categoría del catálogo y resalta los datos que interesan ahora. */
+function focusCategory(cat, keys) {
+  looked = { cat, keys };
+  const root = $('#catalog');
+  for (const det of root.querySelectorAll('.cat')) {
+    if (cat) det.open = det.dataset.cat === cat;
+    det.classList.toggle('current', det.dataset.cat === cat);
+    for (const row of det.querySelectorAll('.specs > div')) row.classList.toggle('look', det.dataset.cat === cat && keys.includes(row.dataset.key));
+  }
+  const open = cat && root.querySelector('.cat.current');
+  if (open) root.scrollTop += open.getBoundingClientRect().top - root.getBoundingClientRect().top;
+  renderBuildList(store.getBuild());
+}
+
+function setMode(id) {
+  mode = id;
+  try { localStorage.setItem(MODE_KEY, id); } catch { /* se elegirá otra vez la próxima vez */ }
+  $('#mode-learn').setAttribute('aria-pressed', id === 'learn');
+  $('#mode-free').setAttribute('aria-pressed', id === 'free');
+  $('#stage').classList.toggle('guided', id === 'learn');
+  guide.setActive(id === 'learn');
+}
+// Piezas que había al salir de la guía: si al volver son las mismas, se sigue sin preguntar.
+let leftWith = null;
+const partList = () => store.getBuild().items.map(i => i.compId).join();
+
+function startGuide() { guide.restart(); store.clear(); setMode('learn'); }
+
+/** La guía empieza con la mesa vacía. Antes de quitar lo que hay, se ofrece guardarlo. */
+function askGuideStart(canContinue) {
+  const body = el('div'), input = nameInput();
+  body.append(el('p', null, 'La guía empieza desde cero, y ahora tienes un montaje de ' + plural(store.getBuild().items.length, 'elemento', 'elementos') + '. Ponle un nombre si quieres guardarlo:'),
+    input,
+    el('p', 'hint-power', 'Se guardan también «Mis decisiones» y tus comprobaciones. Lo recuperas con «Abrir». Si empiezas sin guardar, se pierde.'));
+  openModal('Empezar el Modo Aprendizaje', body, [
+    { label: 'Cancelar', onClick: c => c() },
+    ...(canContinue ? [{ label: 'Seguir la guía con este montaje', onClick: c => { c(); setMode('learn'); } }] : []),
+    { label: 'Empezar sin guardar', cls: 'btn-danger', onClick: c => { c(); startGuide(); } },
+    { label: 'Guardar y empezar', cls: 'btn-primary', onClick: () => saveBuildAs(input.value, startGuide) }
+  ]);
+  input.select();
+}
+
+$('#mode-learn').addEventListener('click', () => {
+  if (mode === 'learn') return;
+  if (!store.getBuild().items.length || partList() === leftWith) setMode('learn'); else askGuideStart(guide.started());
+});
+$('#mode-free').addEventListener('click', () => { if (mode === 'learn') { leftWith = partList(); setMode('free'); } });
+$('#btn-first').addEventListener('click', () => setMode('learn'));
+
+function openGuideEnd({ right, questions }) {
+  const body = el('div'), list = el('ul');
+  body.append(el('p', null, 'Has elegido las piezas de un ordenador completo, lo has comprobado y lo has encendido.'),
+    el('p', null, 'Has acertado a la primera ' + right + ' de ' + questions + ' preguntas.'),
+    el('p', null, 'Antes de terminar, piénsalo un momento:'), list);
+  for (const q of ['¿Qué decisión te costó más y qué dato te ayudó a tomarla?', '¿Qué cambiarías si tuvieras la mitad de presupuesto?', '¿Responde el equipo al uso que elegiste al principio?']) list.append(el('li', null, q));
+  openModal('🎉 Has terminado la guía', body, [
+    { label: 'Empezar la guía otra vez', onClick: () => askGuideStart(false) },
+    { label: 'Seguir en modo Libre', onClick: c => { $('#mode-free').click(); c(); } },
+    { label: 'Escribir mis decisiones', cls: 'btn-primary', onClick: () => $('#btn-notes').click() }
+  ]);
+}
+
 // -------------------------------------------------------------- vista 3D
 $('#explode').addEventListener('input', ev => scene.setExplode(parseFloat(ev.target.value)));
 $('#btn-camera').addEventListener('click', () => scene.resetCamera());
@@ -790,6 +879,7 @@ store.subscribe((build, change) => {
   $('#video-settings').hidden = !build.items.some(i => BY_ID[i.compId].cat === 'monitor');
   $('#video-source').value = build.video.source;
   $('#video-port').value = build.video.port;
+  guide.buildChanged();
   if (change.kind === 'video') { renderBuildList(build); scene.setVideo(build.video); return; }
   // Contadores del menú lateral
   for (const cat of CATEGORIES) {
@@ -814,3 +904,4 @@ store.subscribe((build, change) => {
 
 const restored = store.restoreCurrent();
 if (!restored.ok) toast(restored.reason, 'warn');
+try { if (localStorage.getItem(MODE_KEY) === 'learn') setMode('learn'); } catch { /* modo Libre */ }
