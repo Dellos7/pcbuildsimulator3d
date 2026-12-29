@@ -72,6 +72,9 @@ El avance de la guía se guarda en el navegador, no en el JSON. En un ordenador 
 - **Derecha:** las piezas montadas. Al pinchar una, se resalta en el 3D; con el 👁 se
   esconde del dibujo sin desmontarla (útil para quitar la caja o la gráfica de en medio
   y ver lo que hay detrás), y con la ✕ se quita del todo.
+  **🔎 Conoce tu placa**, en la ficha de la placa montada y en el paso «Placa base» de la guía, la enseña
+  sola y de frente con sus partes numeradas: para qué sirve cada una, qué se conecta y qué conviene saber.
+  *Ponte a prueba* pide encontrarlas en la placa o reconocerlas. No guarda la puntuación.
   **Ver características** despliega la ficha completa de cada pieza montada; se pueden
   dejar varias abiertas para compararlas (por ejemplo, la CPU con la placa base).
   **⤢ Ampliar**, también en el catálogo, muestra la ficha en grande en el centro de la
@@ -167,7 +170,7 @@ modificación o explicación breve en directo.
 
 La web no necesita Node para publicarse. Para las pruebas, usa Node.js 24 o superior:
 `npm test` (sin instalar dependencias). Se cubren JSON, persistencia, conexiones
-de pantalla, PCIe, combinaciones CPU/placa/RAM, los síntomas del encendido, el Modo Aprendizaje, que todos los retos incluidos tengan solución, el informe en PDF y .odt y el encaje físico: se construyen en 3D
+de pantalla, PCIe, combinaciones CPU/placa/RAM, los síntomas del encendido, el Modo Aprendizaje, que todos los retos incluidos tengan solución, las partes señaladas en cada placa, el informe en PDF y .odt y el encaje físico: se construyen en 3D
 más de 800 montajes válidos y se comprueba que ninguna pieza atraviese a otra ni se
 salga de la caja, tanto montados como en la vista despiezada. GitHub Actions ejecuta las pruebas
 en cada push o pull request. La revisión visual WebGL se hace en navegador.
@@ -192,6 +195,8 @@ en cada push o pull request. La revisión visual WebGL se hace en navegador.
 | `js/data/lessons.js` | Textos del Modo Aprendizaje: explicaciones, preguntas y datos que se comparan. **Aquí se cambian o se añaden pasos.** |
 | `js/guide.js` | Lógica del Modo Aprendizaje: qué falta para avanzar, respuestas y tablas de comparación. |
 | `js/guide-view.js` | Panel del Modo Aprendizaje. |
+| `js/data/board-parts.js` | Textos de «Conoce tu placa»: qué es cada parte y su pregunta. **Aquí se cambian las explicaciones.** |
+| `js/board-quiz.js`, `js/board-view.js` | Lógica y ventana de «Conoce tu placa». |
 | `js/data/challenges.js` | Retos incluidos. **Aquí se añaden a la lista**, con una solución en `tests/challenge.test.js`. |
 | `js/challenge.js` | Formato de los retos, tipos de requisito y comprobación de cada uno. |
 | `tools/check-challenge.js` | Revisa un archivo de reto y su solución: `npm run reto -- reto.json solucion.json`. |
@@ -235,6 +240,13 @@ colócalo donde corresponda: el orden de la lista es el de la guía, y el paso `
 Los avances guardados en el navegador se guían por la posición, así que tras añadir o quitar pasos conviene
 **Reiniciar** la guía. `npm test` comprueba que cada pregunta tenga una sola respuesta correcta y que los datos
 citados existan en las fichas.
+
+### Cambiar las partes de la placa
+
+Los textos de «Conoce tu placa» están en `js/data/board-parts.js`; su cabecera explica cada campo. El orden de
+la lista es el de los números. Una parte marcada con `extra: true` sólo sale al pedir las de detalle: quita o pon
+esa marca para ajustar el nivel. Las zonas se miden sobre el dibujo, así que una placa nueva no necesita nada más.
+Para explicar algo que aún no se señala, hay que marcarlo también en `js/scene/parts.js` con `part('id')`.
 
 ### Añadir una regla de compatibilidad
 

@@ -1,5 +1,6 @@
 // Panel del Modo Aprendizaje: dibuja el paso actual encima de la torre.
 // La lógica está en js/guide.js y los textos, en js/data/lessons.js.
+import { BY_ID } from './data/catalog.js';
 import { LESSONS, USES } from './data/lessons.js';
 import { PAGES, QUESTIONS, answer, compareRows, fieldOf, firstTries, newState, pagesOf, pending, readState } from './guide.js';
 
@@ -19,7 +20,7 @@ const button = (cls, text, onClick) => {
 
 /**
  * @param {HTMLElement} root
- * @param {object} app  getBuild(), focusCategory(cat, datos), check(), power(), finish(resumen)
+ * @param {object} app  getBuild(), focusCategory(cat, datos), showBoard(), check(), power(), finish(resumen)
  */
 export function createGuide(root, app) {
   let state = newState(), active = false, folded = false;
@@ -125,6 +126,13 @@ export function createGuide(root, app) {
     },
     pick(body, l, build) {
       body.append(el('p', null, l.task));
+      if (l.parts) {
+        const mounted = build.items.some(i => BY_ID[i.compId].cat === l.cat), row = el('div', 'guide-parts');
+        const show = button('btn btn-small', '🔎 Conoce tu placa', app.showBoard);
+        show.disabled = !mounted;
+        row.append(show, el('span', null, mounted ? 'Mira qué es cada parte y ponte a prueba.' : 'Cuando montes una, podrás ver qué es cada parte.'));
+        body.append(row);
+      }
       if (l.id === 'use') {
         const list = el('div', 'guide-options uses');
         for (const u of USES) {

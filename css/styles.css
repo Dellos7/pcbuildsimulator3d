@@ -349,6 +349,51 @@ h2, h3 { margin: 0; font-size: 15px; letter-spacing: -.01em; }
 .modal-body { padding: 14px 18px; overflow-y: auto; max-height: 62vh; }
 .modal-foot { padding: 12px 18px; border-top: 1px solid var(--line-soft); display: flex; justify-content: flex-end; gap: 8px; }
 .modal-foot:empty { display: none; }
+.modal.wide { width: min(1160px, 96vw); max-height: 94vh; }
+.modal.wide .modal-body { max-height: calc(94vh - 72px); }
+
+/* -------------------------------------------------------- conoce tu placa */
+.guide-parts { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; color: var(--muted); font-size: 13px; }
+.guide-parts .btn { flex: none; }
+.board-view { display: grid; grid-template-columns: minmax(0, calc(78vh * var(--ar))) minmax(300px, 1fr); gap: 18px; align-items: start; }
+.board-figure { position: relative; aspect-ratio: var(--ar); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.board-figure img { display: block; width: 100%; height: 100%; user-select: none; }
+.board-spot { position: absolute; padding: 0; border: 0; border-radius: 4px; background: none; font: inherit; }
+button.board-spot { cursor: pointer; }
+.board-spot::after { content: ''; position: absolute; inset: -5px; }      /* algo más de sitio para acertar */
+.board-spot span {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); min-width: 21px; height: 21px; padding: 0 4px;
+  display: grid; place-items: center; border-radius: 11px; border: 1.5px solid #fff; background: var(--accent); color: #fff;
+  font-size: 12px; font-weight: 700; box-shadow: 0 1px 4px rgba(0,0,0,.45);
+}
+.board-spot.small span { top: 0; transform: translate(-50%, -72%); }
+.board-spot:hover:is(button), .board-spot:focus-visible { outline: 2px solid #fff; box-shadow: 0 0 0 4px var(--accent); }
+.board-spot.on { outline: 3px solid #ffd34d; background: rgba(255,211,77,.28); }
+.board-spot.on span { background: #ffd34d; color: #1d2733; }
+.board-spot.right { outline: 3px solid #4bd37b; background: rgba(75,211,123,.3); }
+.board-spot.wrong { outline: 3px solid #ffa94d; background: rgba(255,169,77,.3); }
+/* Tan alta como la placa: si no cabe todo, se desplaza la lista y la explicación sigue a la vista. */
+.board-side { display: flex; flex-direction: column; gap: 9px; line-height: 1.45; height: 78vh; overflow-y: auto; scrollbar-width: thin; }
+.board-side > :not(.board-list) { flex: none; }
+.board-side p { margin: 0; }
+.board-list { flex: 0 1 auto; min-height: 130px; overflow-y: auto; scrollbar-width: thin; margin: 0; padding: 0 !important; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1px 8px; }
+.board-list button {
+  display: flex; gap: 8px; align-items: baseline; width: 100%; padding: 2px 7px; font: inherit; font-size: 13px; text-align: left;
+  border: 1px solid transparent; border-radius: 7px; background: none; color: var(--text); cursor: pointer;
+}
+.board-list button:hover { background: var(--panel-alt); border-color: var(--line); }
+.board-list button.on { background: var(--accent-soft); border-color: var(--accent); }
+.board-list b { flex: 0 0 18px; text-align: right; color: var(--accent); }
+.board-extras { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.board-card { padding: 10px 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-alt); }
+.board-card h4 { margin: 0 0 5px; font-size: 15px; }
+.board-card p + p { margin-top: 6px; }
+.board-card dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 8px 0 0; font-size: 13px; }
+.board-card dt { color: var(--accent); font-weight: 600; }
+.board-card dd { margin: 0; }
+.board-ask { font-size: 17px; font-weight: 600; }
+.board-ask:focus { outline: none; }
+.board-next { align-self: flex-start; }
 
 .issue { border: 1px solid var(--line); border-radius: 10px; padding: 11px 13px; margin-bottom: 9px; }
 .issue h4 { margin: 0 0 4px; font-size: 14px; display: flex; gap: 8px; align-items: baseline; }
@@ -480,6 +525,10 @@ table.power tr.total td { border-top: 2px solid var(--line); border-bottom: 0; f
   .panel-right { grid-column: 1; grid-row: 3; }
   .viewbar { flex-wrap: wrap; gap: 6px; max-width: calc(100% - 20px); }
   .modal-foot { flex-wrap: wrap; }
+  .board-view { grid-template-columns: minmax(0, 1fr); }
+  .board-side { height: auto; }
+  .board-list, .board-extras { order: 1; }
+  .guide-parts { flex-wrap: wrap; }
   .power-card { gap: 10px; font-size: 12.5px; height: 196px; overflow: auto; }
   .power-card canvas { width: 104px; border-width: 3px; }
   /* Sin sitio a los lados, la escena baja para que la tarjeta no tape la torre. */

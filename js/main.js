@@ -7,6 +7,7 @@ import { CATEGORIES, CAT, COMPONENTS, BY_ID, KIT_BY_ID, PRICE_DATE, RAM_KITS, SP
 import { checkBuild, estimatePower, missingMainParts, totalPrice } from './compat.js';
 import { powerOn } from './power.js';
 import { createGuide } from './guide-view.js';
+import { createBoardView } from './board-view.js';
 import { LEVELS, describe, evaluate, parseChallengeFile, validateChallenge } from './challenge.js';
 import { CHALLENGES } from './data/challenges.js';
 import * as store from './store.js';
@@ -35,7 +36,7 @@ try { scene = initScene($('#canvas'), {
 }); } catch (error) {
   console.error('No se pudo iniciar WebGL:', error);
   $('#canvas').append(el('p', 'webgl-error', 'No se pudo iniciar la vista 3D. Activa la aceleración gráfica o prueba otro navegador. Puedes seguir usando las fichas y la comprobación.'));
-  scene = { render() {}, setSelected() {}, setExplode() {}, setHidden() {}, setPower() {}, setVideo() {}, resetCamera() {}, snapshot: () => null };
+  scene = { render() {}, setSelected() {}, setExplode() {}, setHidden() {}, setPower() {}, setVideo() {}, resetCamera() {}, snapshot: () => null, boardView: () => null };
 }
 
 let mode = 'free';           // 'learn', 'free' o 'challenge'
@@ -125,6 +126,15 @@ function openSpecs(comp) {
   const cat = CATEGORIES.find(c => c.id === comp.cat), body = el('div', 'spec-popup');
   body.append(el('p', 'spec-popup-sub', cat.icon + ' ' + cat.name + ' · ' + priceText(comp)), specList(comp));
   openModal(comp.name, body, [{ label: 'Cerrar', cls: 'btn-primary', onClick: c => c() }]);
+}
+
+/** Las partes de la placa montada, para explorarlas o ponerse a prueba. */
+function openBoard() {
+  const item = store.getBuild().items.find(i => BY_ID[i.compId].cat === 'motherboard');
+  if (!item) return toast('Monta primero una placa base', 'warn');
+  const comp = BY_ID[item.compId], view = scene.boardView(comp);
+  if (!view) return toast('Para ver las partes hace falta la vista 3D', 'warn');
+  openModal('Conoce tu placa: ' + comp.name, createBoardView(comp, view), [], 'wide');
 }
 
 /** Botones y lista de características; sirve para el catálogo y para las piezas montadas. */
@@ -263,6 +273,12 @@ function renderBuildList(build) {
       sheet.append(...specSheet(comp, unfolded.has(item.uid), open => {
         if (open) unfolded.add(item.uid); else unfolded.delete(item.uid);
       }));
+      if (cat.id === 'motherboard') {
+        const know = el('button', 'card-more', '🔎 Conoce tu placa');
+        know.title = 'Ver qué es cada parte de la placa y ponerte a prueba';
+        know.addEventListener('click', openBoard);
+        sheet.prepend(know);
+      }
       // Leer o copiar un dato de la ficha no debe seleccionar la pieza en el 3D.
       sheet.addEventListener('click', ev => ev.stopPropagation());
       row.append(txt);
@@ -311,7 +327,8 @@ function moveTooltip(ev) {
 // Diálogos
 // ==========================================================================
 const modal = $('#modal');
-function openModal(title, bodyNode, buttons = []) {
+function openModal(title, bodyNode, buttons = [], cls = '') {
+  modal.className = 'modal ' + cls;
   $('#modal-title').textContent = title;
   const body = $('#modal-body');
   body.innerHTML = '';
@@ -827,6 +844,7 @@ $('#btn-help').addEventListener('click', () => {
       <li>Pincha una pieza en el 3D o en la lista de la derecha para resaltarla; con la <b>✕</b> la quitas.</li>
       <li>En la lista de la derecha también tienes <b>Ver características</b>: abre varias fichas a la vez para comparar las piezas que has montado.</li>
       <li>Con <b>⤢ Ampliar</b> ves la ficha en grande, en el centro de la pantalla.</li>
+      <li>Con <b>🔎 Conoce tu placa</b>, en la lista de la derecha, ves qué es cada parte de la placa que has montado y puedes ponerte a prueba.</li>
       <li>Con <b>👁</b> escondes una pieza del 3D sin desmontarla, para ver lo que tapa.</li>
       <li>Usa el control <b>Vista despiezada</b> para separar las piezas y ver dónde va cada una.</li>
       <li>Cuando creas que el montaje está bien, pulsa <b>Comprobar compatibilidad</b>. Sólo funciona cuando ya están todas las piezas principales.</li>
@@ -863,6 +881,7 @@ const MODE_KEY = 'pcsim3d.modo';
 const guide = createGuide($('#guide'), {
   getBuild: store.getBuild,
   focusCategory,
+  showBoard: openBoard,
   check: () => $('#btn-check').click(),
   power: () => { if ($('#btn-power').getAttribute('aria-pressed') !== 'true') $('#btn-power').click(); },
   finish: openGuideEnd

@@ -6,7 +6,7 @@
 import * as THREE from '../../vendor/three.module.min.js';
 import { OrbitControls } from '../../vendor/OrbitControls.js';
 import { MIRROR, planBuild } from './placement.js';
-import { arrangeTable, createPart, videoCable } from './parts.js';
+import { arrangeTable, boardZones, createPart, videoCable } from './parts.js';
 import { studioEnvironment } from './materials.js';
 
 const ACCENT = new THREE.Color('#1d6fe0');
@@ -347,6 +347,41 @@ export function initScene(container, hooks = {}) {
     }
   }
 
+  /**
+   * La placa sola y de frente, con los puertos a la izquierda como en las fotos,
+   * y la zona que ocupa cada una de sus partes. No cambia lo que se está viendo.
+   */
+  function boardView(comp, pxHeight = 1400) {
+    const { L, parts: [{ ctx }] } = planBuild([{ compId: comp.id }]);
+    const board = createPart(comp, L, ctx), { zones, width, height, center } = boardZones(board);
+    const before = { ratio: renderer.getPixelRatio(), size: renderer.getSize(new THREE.Vector2()), background: scene.background, near: scene.fog.near, far: scene.fog.far };
+    const stand = new THREE.Group(), front = new THREE.OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, 1, 120);
+    stand.scale.fromArray(MIRROR);
+    stand.position.set(-center.x, -center.y, -MIRROR[2] * center.z);
+    stand.add(board);
+    front.position.set(60, 0, 0);
+    front.lookAt(0, 0, 0);
+    try {
+      rig.visible = floor.visible = grid.visible = false;
+      rgbLight.intensity = 0;                      // si está encendido, vuelve en el siguiente fotograma
+      scene.background = new THREE.Color('#f7f9fc');
+      Object.assign(scene.fog, { near: 500, far: 1000 });
+      scene.add(stand);
+      renderer.setPixelRatio(1);
+      renderer.setSize(Math.round(pxHeight * width / height), pxHeight, false);
+      renderer.render(scene, front);
+      return { image: renderer.domElement.toDataURL('image/jpeg', 0.92), aspect: width / height, zones };
+    } finally {
+      discard(stand);
+      rig.visible = floor.visible = grid.visible = true;
+      scene.background = before.background;
+      Object.assign(scene.fog, { near: before.near, far: before.far });
+      renderer.setPixelRatio(before.ratio);
+      renderer.setSize(before.size.x, before.size.y, false);
+      renderer.render(scene, camera);
+    }
+  }
+
   function resize() {
     const w = container.clientWidth, h = container.clientHeight;
     if (!w || !h) return;
@@ -369,5 +404,5 @@ export function initScene(container, hooks = {}) {
     renderer.render(scene, camera);
   })();
 
-  return { render, setSelected, setExplode, setHidden, setPower, setVideo, resetCamera, snapshot };
+  return { render, setSelected, setExplode, setHidden, setPower, setVideo, resetCamera, snapshot, boardView };
 }

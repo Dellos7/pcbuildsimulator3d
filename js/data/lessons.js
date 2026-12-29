@@ -12,6 +12,7 @@
 //   compare   filas de datos para contrastar: [título, [[categoría, dato], …]]
 //             '#count', '#total' y '#power' son cálculos (ver js/guide.js)
 //   think     qué hay que pensar con esa tabla. Nunca se dice si está bien.
+//   parts     true si, con la pieza montada, se pueden ver sus partes (js/data/board-parts.js)
 //   link      true si además hay que elegir la conexión de la pantalla
 //   final     true sólo en el último paso: comprobar y encender
 // ---------------------------------------------------------------------------
@@ -61,7 +62,7 @@ export const LESSONS = [
       ['igpu', 'Si puede generar imagen sin tarjeta gráfica.']]
   },
   {
-    id: 'motherboard', cat: 'motherboard', icon: '🧩', name: 'Placa base',
+    id: 'motherboard', cat: 'motherboard', icon: '🧩', name: 'Placa base', parts: true,
     why: ['Es el tablero donde se conecta todo. Reparte la corriente y comunica unas piezas con otras.',
       'No hace el ordenador más rápido por sí sola, pero decide qué piezas podrás poner ahora y cuáles podrás añadir más adelante.'],
     ask: {

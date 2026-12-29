@@ -416,7 +416,10 @@ function boardLabels(c, L) {
       return { text: 'PCIEX' + size + '_' + pcie[size], z: itx ? 7.6 : 2.9, y: at(L.slotY(index)) + (itx ? 0.95 : 0), size: 0.3 };
     }),
     ...L.m2Spots.slice(0, itx ? 1 : 9).map((m, i) => ({ text: 'M.2_' + (i + 1), z: itx ? 2.9 : 13.6, y: at(m.y), size: 0.3 })),
-    ...(itx ? [] : [
+    ...(itx ? [
+      { text: 'F_AUDIO', z: 5.05, y: h - 0.8, size: 0.24 },
+      { text: 'F_PANEL', z: 12.05, y: h - 0.8, size: 0.24 }
+    ] : [
       { text: 'CPU_PWR', z: 4.7, y: 1.3, size: 0.24 },
       { text: 'BATTERY', z: 14.9, y: 23.05, size: 0.24 },
       { text: 'AUDIO', z: 1.6, y: h - 3.2, size: 0.3 },
@@ -596,6 +599,14 @@ const builders = {
     // Aluminio visto en los disipadores claros y pintado en los oscuros.
     const sinkMat = color => /^#[2-5]/.test(color) ? painted(color, { rough: 0.55 }) : alu(color, { rough: 0.42 });
     const sinkCol = look.sink || '#343940';
+    // Lo dibujado desde la última llamada es la parte `id` de la placa, tal como
+    // la nombra js/data/board-parts.js. Sin id, es algo que no se explica.
+    let drawn = 0;
+    const part = id => {
+      const zone = id && { id };
+      for (const o of g.children.slice(drawn)) o.userData.zone = zone;
+      drawn = g.children.length;
+    };
 
     // Circuito impreso, cara serigrafiada y tornillos de sujeción a la bandeja.
     tex(g, X - 0.22, y0, rearZ, 0.22, mh, md, pcbMat(c.color));
@@ -608,6 +619,7 @@ const builders = {
          [topY - 16.1, z1 - 0.7], [y0 + 0.9, rearZ + 1], [y0 + 0.9, rearZ + 15.9]]) {
       screw(g, 'x', X + 0.02, sy, sz, 0.28);
     }
+    part();
 
     // Panel de puertos: la cara que asoma por la trasera de la caja y, detrás,
     // la carcasa metálica de cada conector, soldada sobre la placa.
@@ -622,6 +634,7 @@ const builders = {
     for (const p of io.video) {
       videoPort(g, p.type, X + p.u, L.io.topY - p.v, 0.13, true);
     }
+    part('io');
 
     // Zócalo. En AM5 y LGA los contactos están aquí, bajo un marco de acero con
     // palanca; en AM4 son agujeros, porque las patillas las lleva el procesador.
@@ -643,10 +656,12 @@ const builders = {
     grip.rotation.x = Math.PI / 2;
     grip.position.set(X + 0.55, cy + (pga ? 2.5 : 3.3), cz + half + 0.5);
     g.add(grip);
+    part('socket');
     if (amd) for (const sy of [-4.55, 3.75]) {                                                     // anclajes del disipador
       bx(g, X, cy + sy, cz - 2.8, 0.6, 0.8, 5.6, plastic('#17191d'), { radius: 0.1 });
       for (const sz of [-2.4, 2.4]) screw(g, 'x', X + 0.63, cy + sy + 0.4, cz + sz, 0.26);
     }
+    part();
 
     // Fases de alimentación (VRM): entre los puertos y el zócalo. Las placas
     // sencillas las llevan al aire; las demás, bajo uno o dos disipadores.
@@ -676,22 +691,25 @@ const builders = {
     };
     if (L.itx) {
       sink(topY - 11.4, rearZ + 1.9, 9.6, 2.0, 1.0);
+      part('vrm');
       sink(topY - 2.7, rearZ + 4.6, 1.6, 7.4, 1.0);
     } else {
       if (look.vrm !== 0) sink(topY - 12.8, rearZ + 3.0, 11.3, 3.7, 1.5, true);
-      if (big) sink(topY - 2.9, rearZ + 7.0, 1.9, 7.6, 1.3);
       for (let i = 0; i < 7; i++) choke(topY - 4.4 - i * 1.15, rearZ + (look.vrm === 0 ? 5.6 : 6.95));
       for (let i = 0; i < 9; i++) capacitor(topY - 3.8 - i * 0.92, rearZ + 8.4);
       if (!look.vrm && look.vrm !== undefined) for (let i = 0; i < 7; i++) {                       // transistores al aire
         bx(g, X, topY - 4.3 - i * 1.15, rearZ + 4.2, 0.14, 0.7, 0.8, mat('#15171a', { rough: 0.5 }), { radius: 0.03 });
       }
+      if (big) { part('vrm'); sink(topY - 2.9, rearZ + 7.0, 1.9, 7.6, 1.3); }
     }
+    part('vrm');
     // Conectores de ventilador: cuatro patillas.
     const fanHeader = (y, z) => {
       bx(g, X, y, z, 0.35, 0.4, 1.0, plastic('#d9dde2'), { radius: 0.04 });
       for (let i = 0; i < 4; i++) bx(g, X + 0.3, y + 0.14, z + 0.14 + i * 0.23, 0.45, 0.07, 0.07, gold(), { radius: 0.01, shadow: false });
     };
     fanHeader(topY - 0.75, rearZ + (L.itx ? 12.0 : 14.8));
+    part('fan');
 
     // Ranuras de memoria, con sus pestañas de anclaje.
     // La ranura mide algo más que el módulo (133 mm): sobresalen las pestañas.
@@ -704,6 +722,7 @@ const builders = {
         bx(g, X, ty, z - 0.32, 1.15, 0.6, 0.64, plastic('#3b4148'), { radius: 0.1 });
       }
     }
+    part('ram');
 
     // ---- Ranuras PCIe -------------------------------------------------------
     // Se distinguen por su largo, como en las placas reales. Sólo la principal
@@ -721,6 +740,7 @@ const builders = {
       bx(g, X + 0.66, y + 0.49, rearZ + PCIE_Z + 0.2, 0.06, 0.17, len - 0.4,
         mat('#07080a', { rough: 0.8 }), { radius: 0.02, shadow: false });
       if (isBig) bx(g, X, y - 0.1, rearZ + PCIE_Z + len, 0.8, 1.3, 0.8, plastic('#2d3239'), { radius: 0.1 });  // pestillo
+      part(isBig ? 'pcieLong' : 'pcieShort');
     }
 
     // ---- Ranuras M.2 --------------------------------------------------------
@@ -733,6 +753,7 @@ const builders = {
       post.rotation.z = Math.PI / 2;
       post.position.set(0.17 - spot.lift / 2, 0, 8.0);
       m.add(post);
+      part('m2');
     }
 
     // ---- Chipset, pila y conectores -----------------------------------------
@@ -772,15 +793,29 @@ const builders = {
 
     if (L.itx) {
       chipset(y0 + 0.15, z1 - 3.4, 1.7, 1.7);
+      part('chipset');
       battery(y0 + 1.6, rearZ + 1.9);
+      part('battery');
       for (let i = 0; i < sataCount; i++) sataPort(topY - 11.0 - i * 1.2);
+      part('sata');
       bx(g, X, topY - 3.8, z1 - 1.2, 0.9, 2.2, 1.1, plastic('#1d2126'), { radius: 0.06 });   // USB 3.0
+      part('usb');
+      header(y0 + 0.1, rearZ + 4.4, 1.3);
+      part('audio');
+      header(y0 + 0.1, rearZ + 11.4, 1.3);
+      part('panel');
+      bx(g, X, topY - 12.3, rearZ + 2.4, 0.2, 0.6, 0.8, mat('#16181c', { rough: 0.5 }), { radius: 0.04 });     // BIOS
+      part('bios');
     } else {
       if (big) chipset(topY - 22.6, rearZ + 16.9, 5.4, 5.6);
       else chipset(topY - 20.9, rearZ + 17.3, 3.9, 4.8);
+      part('chipset');
       battery(topY - 21.6, rearZ + 14.9);
+      part('battery');
       bx(g, X, topY - 18.9, rearZ + 14.4, 0.18, 1.5, 1.5, mat('#16181c', { rough: 0.5 }), { radius: 0.05 });   // controlador de E/S
+      part();
       bx(g, X, topY - 23.3, rearZ + 16.9, 0.2, 0.6, 0.8, mat('#16181c', { rough: 0.5 }), { radius: 0.04 });    // BIOS
+      part('bios');
 
       // Sección de audio en la esquina trasera, junto a los puertos de sonido.
       for (let i = 0; i < 4; i++) {
@@ -790,30 +825,37 @@ const builders = {
         g.add(can);
       }
       bx(g, X, y0 + 1.8, rearZ + 1.0, 0.18, 1.0, 1.0, mat('#15171a', { rough: 0.5 }), { radius: 0.03 });
+      part();
 
       // Borde inferior: audio frontal, USB y, en la esquina, el botón de encendido.
       header(y0 + 0.2, rearZ + 1.4, 1.3);
+      part('audio');
+      header(y0 + 0.2, rearZ + 23.0, 1.3);
+      part('panel');
       header(y0 + 0.2, rearZ + 13.0, 1.3);
       header(y0 + 0.2, rearZ + 14.5, 1.3);
-      header(y0 + 0.2, rearZ + 23.0, 1.3);
-      if (big) {
-        for (let i = 0; i < sataCount; i++) sataPort(topY - 18.4 - i * 1.2);
-        for (let i = 0; i < 3; i++) header(y0 + 0.2, rearZ + 16.6 + i * 1.7, 1.3);
-      } else for (let i = 0; i < sataCount; i++) {
+      if (big) for (let i = 0; i < 3; i++) header(y0 + 0.2, rearZ + 16.6 + i * 1.7, 1.3);
+      part('usb');
+      if (big) for (let i = 0; i < sataCount; i++) sataPort(topY - 18.4 - i * 1.2);
+      else for (let i = 0; i < sataCount; i++) {
         bx(g, X, y0 + 0.08, rearZ + 16.4 + i * 1.6, 0.9, 0.62, 1.5, plastic('#1d2126'), { radius: 0.05 });
         socketL(X + 0.87, y0 + 0.3, rearZ + 16.65 + i * 1.6, 0.15, 1.0);
       }
+      part('sata');
       bx(g, X, topY - 13.2, z1 - 1.0, 0.9, 2.2, 0.8, plastic('#1d2126'), { radius: 0.06 });      // USB 3.0
       if (['AM5', 'LGA1700'].includes(s.socket)) bx(g, X, topY - 15.0, z1 - 0.9, 0.8, 1.1, 0.5, alu('#9aa1a9', { rough: 0.4 }), { radius: 0.06 });   // USB-C
+      part('usb');
     }
 
     // ---- Conectores de alimentación -----------------------------------------
     tex(g, X, topY - 9.5, z1 - 1.3, 0.9, 5.2, 1.1,
       mat('#767d86', { map: M.pinsTexture(12, 2), rough: 0.6 }));
+    part('atx');
     for (let i = 0; i < Math.min(2, s.eps); i++) {
       tex(g, X, topY - 1.1, rearZ + 3.8 + i * 2.0, 0.85, 1.0, 1.8,
         mat('#767d86', { map: M.pinsTexture(4, 2), rough: 0.6 }));
     }
+    part('eps');
 
     g.userData.explode = new THREE.Vector3(3.6, 0, 0);
     return g;
@@ -1353,6 +1395,28 @@ export function createPart(comp, L, ctx) {
   g.userData.seat = ctx.seat;
   g.userData.base = new THREE.Vector3();
   return g;
+}
+
+/**
+ * Dónde está cada parte de una placa, medido sobre lo que se ha dibujado. Las
+ * zonas van en tanto por uno del encuadre, con los puertos a la izquierda.
+ */
+export function boardZones(board) {
+  board.updateMatrixWorld(true);
+  const frame = new THREE.Box3().setFromObject(board).expandByScalar(0.5), found = new Map();
+  for (const o of board.children) {
+    const zone = o.userData.zone;
+    if (!zone) continue;
+    if (!found.has(zone)) found.set(zone, new THREE.Box3());
+    found.get(zone).expandByObject(o);
+  }
+  const { y: h, z: w } = frame.getSize(new THREE.Vector3()), zones = [];
+  for (const [{ id }, b] of found) {
+    const at = { id, left: (b.min.z - frame.min.z) / w, top: (frame.max.y - b.max.y) / h, width: (b.max.z - b.min.z) / w, height: (b.max.y - b.min.y) / h };
+    // En Mini-ITX hay dos M.2, uno encima del otro: de frente se ven como uno.
+    if (!zones.some(z => z.id === id && Math.abs(z.left - at.left) + Math.abs(z.top - at.top) < 0.04)) zones.push(at);
+  }
+  return { zones, width: w, height: h, center: frame.getCenter(new THREE.Vector3()) };
 }
 
 /** Alinea sobre la mesa, junto al lado abierto, las piezas que no tienen sitio. */

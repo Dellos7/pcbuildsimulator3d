@@ -4,6 +4,8 @@
 
 - Empezar con el **Modo Aprendizaje**: 13 pasos con explicación, pregunta y comparación de
   datos. La guía no elige piezas ni avisa de los fallos, así que cada alumno acaba con un equipo distinto.
+- Reconocer las partes de una placa base con **🔎 Conoce tu placa**: hay 12 principales y 5 de detalle, según la placa,
+  y una prueba de 8 preguntas. Sirve también para proyectarla y preguntar a la clase.
 - Resolver **retos**: encargos y averías de la lista, o un archivo distinto para cada alumno.
   [Cómo crearlos con un agente de IA](crear-retos.md).
 - Presentar el equipo a un «cliente» con el **informe y presupuesto** en PDF o .odt: el alumnado puede completarlo y defenderlo en clase.
@@ -42,6 +44,8 @@
 0. **Primera sesión con la guía.** Completar el Modo Aprendizaje y anotar, en la página
    «Compara» de cada paso, qué dato decidió la elección. Repartir usos distintos (oficina,
    juegos, crear) y comparar después los equipos: ¿por qué son diferentes?
+   Al montar la placa, abrir «Conoce tu placa», hacer una ronda y repasar lo fallado. Después, buscar esas mismas
+   partes en una placa real: ¿qué ha cambiado de sitio? Ayuda leer los rótulos impresos en ella.
 1. **Predecir antes de comprobar.** El alumno marca en la aplicación qué cree que
    fallará y por qué, compara el resultado y explica qué cambió en su razonamiento.
 2. **Reparar un equipo.** Entregar un JSON deliberadamente incompatible. Pedir la
@@ -113,8 +117,8 @@ la autoría intelectual ni detecta automáticamente IA. No está implementado aq
 ## Próximas mejoras propuestas (no implementadas)
 
 - Comparativa antes/después de corregir un error, para explicar la consecuencia.
-- Cableado interactivo y reconocimiento visual de los conectores.
-- Glosario contextual de socket, controlador de memoria, PCIe, TDP y señal de vídeo.
+- Cableado interactivo.
+- Glosario contextual de controlador de memoria, PCIe, TDP y señal de vídeo.
 - Comprobaciones de BIOS/generación de CPU y límites reales de resolución/Hz.
 
 Mantener el montaje libre como modo de exploración; introducir ayudas y retos
