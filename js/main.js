@@ -10,6 +10,9 @@ import { createGuide } from './guide-view.js';
 import { LEVELS, describe, evaluate, parseChallengeFile, validateChallenge } from './challenge.js';
 import { CHALLENGES } from './data/challenges.js';
 import * as store from './store.js';
+import { VAT, createReport } from './report/report.js';
+import { reportToPdf } from './report/pdf.js';
+import { reportToOdt } from './report/odt.js';
 import { initScene } from './scene/scene.js';
 import { drawScreen } from './scene/screen.js';
 import { parseBuildFile, exportBuildFile, MAX_FILE_BYTES, MAX_WHY } from './build-file.js';
@@ -32,7 +35,7 @@ try { scene = initScene($('#canvas'), {
 }); } catch (error) {
   console.error('No se pudo iniciar WebGL:', error);
   $('#canvas').append(el('p', 'webgl-error', 'No se pudo iniciar la vista 3D. Activa la aceleración gráfica o prueba otro navegador. Puedes seguir usando las fichas y la comprobación.'));
-  scene = { render() {}, setSelected() {}, setExplode() {}, setHidden() {}, setPower() {}, setVideo() {}, resetCamera() {} };
+  scene = { render() {}, setSelected() {}, setExplode() {}, setHidden() {}, setPower() {}, setVideo() {}, resetCamera() {}, snapshot: () => null };
 }
 
 let mode = 'free';           // 'learn', 'free' o 'challenge'
@@ -667,13 +670,67 @@ $('#btn-open').addEventListener('click', () => {
 // -------------------------------------------------- archivos y reflexión
 $('#btn-export').addEventListener('click', () => {
   if (!store.getBuild().items.length) return toast('El montaje está vacío', 'warn');
-  const url = URL.createObjectURL(new Blob([exportBuildFile(store.getBuild())], { type: 'application/json' }));
-  const link = el('a');
-  link.href = url;
-  link.download = 'montaje-pc-' + new Date().toISOString().slice(0, 10) + '.json';
+  download(exportBuildFile(store.getBuild()), 'application/json', 'montaje-pc-' + new Date().toISOString().slice(0, 10) + '.json');
+  toast('Montaje exportado. Incluye «Mis decisiones» y tus comprobaciones.');
+});
+
+function download(data, type, name) {
+  const url = URL.createObjectURL(new Blob([data], { type })), link = el('a');
+  link.href = url; link.download = name;
   document.body.append(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  toast('Montaje exportado. Incluye «Mis decisiones» y tus comprobaciones.');
+}
+
+// Los nombres se recuerdan sólo hasta cerrar la página: el ordenador puede ser compartido.
+const reportNames = { author: '', client: '' };
+const PHOTO = { width: 1500, height: 675 };
+
+$('#btn-report').addEventListener('click', () => {
+  const build = store.getBuild();
+  if (!build.items.length) return toast('El montaje está vacío', 'warn');
+  const challenge = mode === 'challenge' && build.challenge, body = el('div');
+  let photo = null;
+  try { photo = scene.snapshot(PHOTO.width, PHOTO.height); } catch (error) { console.error('No se pudo hacer la foto del montaje:', error); }
+  if (photo) { const img = el('img', 'report-photo'); img.src = photo; img.alt = 'Imagen del montaje que aparecerá en el informe'; body.append(img); }
+
+  const fields = el('div', 'report-fields');
+  const field = (label, value, props = {}) => {
+    const box = el('label', 'note-field', label), input = el('input');
+    Object.assign(input, { type: 'text', maxLength: 80, value }, props);
+    box.append(input); fields.append(box); return input;
+  };
+  const title = field('Título', challenge ? challenge.title : 'Ordenador a medida');
+  const author = field('Preparado por (opcional)', reportNames.author || challenge?.student || '');
+  const client = field('Para (opcional)', reportNames.client, { placeholder: 'Cliente o destinatario' });
+  const labour = field('Mano de obra, en € (opcional)', '', { type: 'number', min: 0, max: 9999, step: '0.01', placeholder: '0' });
+  body.append(fields, el('div', 'section-title', 'Qué incluye'), el('p', null, 'La imagen y el presupuesto van siempre. Además:'));
+  const check = (label, checked) => {
+    const box = el('label', 'report-check'), input = el('input');
+    input.type = 'checkbox'; input.checked = checked;
+    box.append(input, el('span', null, label)); body.append(box); return input;
+  };
+  const specs = check('Características de cada pieza', true);
+  const notes = check('«Mis decisiones»' + (Object.values(build.notes).some(t => t.trim()) ? '' : ' (todavía no has escrito nada)'), true);
+  const vat = check('Desglose del IVA (' + VAT + ' %), ya incluido en los precios', true);
+  const brief = challenge ? check('El encargo y sus requisitos', true) : null;
+  if (!lastCheck) body.append(el('p', 'hint-power', 'No has comprobado este montaje. En el informe constará como «Sin comprobar».'));
+
+  const save = (extension, type, make) => {
+    if (!labour.checkValidity()) return labour.reportValidity();
+    reportNames.author = author.value; reportNames.client = client.value;
+    try {
+      const report = createReport(build, { title: title.value, author: author.value, client: client.value, labour: labour.value,
+        specs: specs.checked, notes: notes.checked, vat: vat.checked, challenge: !!brief?.checked, check: lastCheck?.result || null });
+      const name = report.title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 60);
+      download(make(report, photo && { ...PHOTO, binary: atob(photo.split(',')[1]) }), type, 'informe-' + (name || 'montaje') + extension);
+      toast('Informe descargado (' + extension + ')');
+    } catch (error) { console.error(error); toast('No se pudo crear el informe.', 'warn'); }
+  };
+  openModal('Informe y presupuesto', body, [
+    { label: 'Cerrar', onClick: close => close() },
+    { label: 'Descargar .odt (editable)', onClick: () => save('.odt', 'application/vnd.oasis.opendocument.text', reportToOdt) },
+    { label: 'Descargar PDF', cls: 'btn-primary', onClick: () => save('.pdf', 'application/pdf', reportToPdf) }
+  ]);
 });
 
 $('#btn-import').addEventListener('click', () => {
@@ -795,6 +852,7 @@ $('#btn-help').addEventListener('click', () => {
     <p><b>Importante:</b> el simulador <u>no avisa</u> mientras montas. Primero razona tú si las piezas
     encajan y después comprueba el resultado. Equivocarse al predecir no resta: sirve para ver qué te faltaba por mirar.</p>
     <p>Usa <b>Mis decisiones</b> para justificar lo que haces. <b>Exportar</b> e <b>Importar</b> permiten llevar piezas, conexión, explicaciones y comprobaciones en un archivo JSON.</p>
+    <p><b>📄 Informe y presupuesto</b>, encima de la lista de piezas, crea un documento con la imagen del equipo, los precios y las características. Puedes descargarlo en PDF o en .odt, que se puede editar con LibreOffice o Word.</p>
     <p><b>Guardar</b> conserva el montaje sólo en este navegador: si vas a cambiar de ordenador o a entregarlo, expórtalo.
     <b>Reiniciar</b> borra las piezas, tus decisiones y las comprobaciones, pero no lo que hayas guardado con un nombre.</p>`;
   openModal('Cómo funciona el simulador', body, [{ label: 'Entendido', cls: 'btn-primary', onClick: c => c() }]);

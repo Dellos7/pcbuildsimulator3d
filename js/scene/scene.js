@@ -299,6 +299,50 @@ export function initScene(container, hooks = {}) {
     controls.update();
   }
 
+  /** Foto del montaje entero para el informe, sin cambiar lo que se está viendo. Devuelve un JPEG en data URL. */
+  function snapshot(width, height) {
+    const before = { ratio: renderer.getPixelRatio(), size: renderer.getSize(new THREE.Vector2()), explode, hidden, selectedUid,
+      pos: camera.position.clone(), target: controls.target.clone(), aspect: camera.aspect };
+    try {
+      renderer.setPixelRatio(1);
+      renderer.setSize(width, height, false);
+      camera.aspect = width / height;
+      explode = 0; hidden = new Set(); selectedUid = null;
+      for (const g of parts) g.visible = true;
+      applyExplode(); applySelection(); fitCamera(true);
+      // fitCamera encuadra una esfera, que deja mucho aire: aquí se ajusta a las piezas.
+      const box = new THREE.Box3(), v = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3();
+      for (const g of parts) box.expandByObject(g);
+      for (let n = 0; n < 6 && !box.isEmpty(); n++) {
+        camera.lookAt(controls.target); camera.updateMatrixWorld(true);
+        const seen = new THREE.Box2();
+        for (let i = 0; i < 8; i++) {
+          v.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(camera);
+          seen.expandByPoint(new THREE.Vector2(v.x, v.y));
+        }
+        const middle = seen.getCenter(new THREE.Vector2()), half = seen.getSize(new THREE.Vector2()).multiplyScalar(0.5);
+        const away = camera.position.clone().sub(controls.target), tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * away.length();
+        camera.matrixWorld.extractBasis(side, up, v);
+        controls.target.addScaledVector(side, middle.x * tan * camera.aspect).addScaledVector(up, middle.y * tan);
+        camera.position.copy(controls.target).addScaledVector(away, Math.max(half.x, half.y) * 1.08);
+      }
+      camera.lookAt(controls.target);
+      renderer.render(scene, camera);
+      return renderer.domElement.toDataURL('image/jpeg', 0.9);
+    } finally {
+      ({ explode, hidden, selectedUid } = before);
+      for (const g of parts) g.visible = !hidden.has(g.userData.uid);
+      applyExplode(); applySelection();
+      renderer.setPixelRatio(before.ratio);
+      renderer.setSize(before.size.x, before.size.y, false);
+      camera.aspect = before.aspect;
+      camera.position.copy(before.pos); controls.target.copy(before.target);
+      fitCamera(false, true);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+  }
+
   function resize() {
     const w = container.clientWidth, h = container.clientHeight;
     if (!w || !h) return;
@@ -321,5 +365,5 @@ export function initScene(container, hooks = {}) {
     renderer.render(scene, camera);
   })();
 
-  return { render, setSelected, setExplode, setHidden, setPower, setVideo, resetCamera };
+  return { render, setSelected, setExplode, setHidden, setPower, setVideo, resetCamera, snapshot };
 }

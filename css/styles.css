@@ -289,6 +289,11 @@ h2, h3 { margin: 0; font-size: 15px; letter-spacing: -.01em; }
 
 /* ------------------------------------------------------- montaje (derecha) */
 .totals { display: flex; gap: 12px; color: var(--muted); font-size: 12.5px; flex-wrap: wrap; }
+.btn-report { width: 100%; margin-top: 9px; }
+.report-photo { display: block; width: 100%; border: 1px solid var(--line); border-radius: 9px; margin-bottom: 4px; }
+.report-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0 14px; }
+.report-fields input { display: block; width: 100%; margin-top: 5px; padding: 7px 9px; font: inherit; font-weight: 400; border: 1px solid var(--line); border-radius: 6px; }
+.report-check { display: flex; gap: 8px; align-items: baseline; margin: 5px 0; cursor: pointer; }
 .totals b { color: var(--text); font-size: 13.5px; }
 
 .group-title {

@@ -115,6 +115,10 @@ El avance de la guía se guarda en el navegador, no en el JSON. En un ordenador 
   y los límites de resolución/Hz no se simulan.
 - **Mis decisiones:** el alumno escribe sus explicaciones y ve el historial de sus
   comprobaciones: qué predijo, qué salió y cuántas ayudas pidió. Se conserva con el montaje.
+- **📄 Informe y presupuesto:** crea un documento con la imagen del equipo, las piezas con su precio, el total con el IVA
+  desglosado y, si se quiere, mano de obra, características, «Mis decisiones» y los requisitos del reto. Se descarga en **PDF** o en
+  **.odt**, que se edita con LibreOffice, Word o Google Docs. Se genera en el propio navegador, sin enviar nada a internet. No desvela
+  fallos: sin comprobar, la compatibilidad figura como «Sin comprobar». No se puede importar: para entregar el montaje, usa **Exportar**.
 - **Exportar / Importar:** intercambia JSON con piezas, conexión, explicaciones y
   comprobaciones.
   La importación valida el archivo (máximo 128 KB), muestra una vista previa y
@@ -163,7 +167,7 @@ modificación o explicación breve en directo.
 
 La web no necesita Node para publicarse. Para las pruebas, usa Node.js 24 o superior:
 `npm test` (sin instalar dependencias). Se cubren JSON, persistencia, conexiones
-de pantalla, PCIe, combinaciones CPU/placa/RAM, los síntomas del encendido, el Modo Aprendizaje, que todos los retos incluidos tengan solución y el encaje físico: se construyen en 3D
+de pantalla, PCIe, combinaciones CPU/placa/RAM, los síntomas del encendido, el Modo Aprendizaje, que todos los retos incluidos tengan solución, el informe en PDF y .odt y el encaje físico: se construyen en 3D
 más de 800 montajes válidos y se comprueba que ninguna pieza atraviese a otra ni se
 salga de la caja, tanto montados como en la vista despiezada. GitHub Actions ejecuta las pruebas
 en cada push o pull request. La revisión visual WebGL se hace en navegador.
@@ -191,6 +195,8 @@ en cada push o pull request. La revisión visual WebGL se hace en navegador.
 | `js/data/challenges.js` | Retos incluidos. **Aquí se añaden a la lista**, con una solución en `tests/challenge.test.js`. |
 | `js/challenge.js` | Formato de los retos, tipos de requisito y comprobación de cada uno. |
 | `tools/check-challenge.js` | Revisa un archivo de reto y su solución: `npm run reto -- reto.json solucion.json`. |
+| `js/report/report.js` | Contenido del informe: líneas del presupuesto, IVA y apartados. |
+| `js/report/pdf.js`, `js/report/odt.js` | Aspecto del informe en cada formato. Se generan sin bibliotecas. |
 | `js/main.js` | Interfaz: menús, lista, diálogos. |
 | `vendor/` | Three.js (licencia MIT), incluido para funcionar sin internet. |
 

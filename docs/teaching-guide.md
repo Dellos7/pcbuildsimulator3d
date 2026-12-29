@@ -6,6 +6,7 @@
   datos. La guía no elige piezas ni avisa de los fallos, así que cada alumno acaba con un equipo distinto.
 - Resolver **retos**: encargos y averías de la lista, o un archivo distinto para cada alumno.
   [Cómo crearlos con un agente de IA](crear-retos.md).
+- Presentar el equipo a un «cliente» con el **informe y presupuesto** en PDF o .odt: el alumnado puede completarlo y defenderlo en clase.
 - Montar primero y comprobar después, con explicaciones del motivo del error. No se
   puede comprobar hasta tener las seis piezas principales, así que no sirve ir probando
   pieza a pieza: antes hay que pensar un equipo completo.
