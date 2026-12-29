@@ -24,6 +24,7 @@ const DEFAULT_CASE = { w: 22, h: 45, d: 45 };
 export const MIRROR = [1, 1, -1];     // escala del grupo que contiene todas las piezas
 export const MB_PCB_X = 0.8;          // superficie de la placa base
 export const MB_REAR_Z = 1.6;         // borde trasero de la placa base
+const M2_Z = 12.2;                    // conector M.2, desde el borde trasero de la placa
 const IO_RIGHT = 5.3;                 // borde del bloque de puertos traseros
 
 const MB_SIZE = {
@@ -41,7 +42,8 @@ export const fanDepth = size => Math.max(1.6, size * 0.21);
  *
  * Las alturas siguen el estándar ATX: el panel de puertos ocupa la parte alta
  * del canto trasero y las ranuras de expansión van JUSTO DEBAJO, separadas
- * 20,32 mm. Por eso la gráfica queda por debajo de la memoria.
+ * 20,32 mm. Por eso la gráfica queda por debajo de la memoria. El zócalo, la
+ * memoria y las M.2 están medidos sobre fotos de placas reales a escala.
  */
 export function computeLayout(caseComp, mbComp) {
   const dims = caseComp ? caseComp.specs.dims : [DEFAULT_CASE.w, DEFAULT_CASE.h, DEFAULT_CASE.d];
@@ -63,7 +65,7 @@ export function computeLayout(caseComp, mbComp) {
   const mbTopY = psuPos === 'top' ? psu.y - 0.95 : box.h - (psuPos === 'front' ? 5.2 : 4.3);
 
   const ioH = itx ? 12.6 : 15.9;               // apertura de puertos traseros
-  const ioTopY = mbTopY - 1.5;
+  const ioTopY = mbTopY - (itx ? 1.5 : 0);
   const slot0 = ioTopY - ioH - 0.95;           // centro de la primera ranura PCIe
   const slotY = i => slot0 - i * 2.03;
   const boardSlots = Math.max(1, Math.min(7, Math.floor((slot0 - (mbTopY - mb.h) - 0.6) / 2.03) + 1));
@@ -97,24 +99,25 @@ export function computeLayout(caseComp, mbComp) {
     ssd: { z: ssdZ, upright, y: i => ssdY0 + i * ssdPitch },
     mb: { ...mb, topY: mbTopY, bottomY: mbTopY - mb.h, rearZ: MB_REAR_Z, pcbX: MB_PCB_X },
     io: { h: ioH, topY: ioTopY, centerY: ioTopY - ioH / 2 },
-    cpu: { x: MB_PCB_X, y: mbTopY - 7.4, z: MB_REAR_Z + 7.0 },
+    cpu: { x: MB_PCB_X, y: mbTopY - 7.5, z: MB_REAR_Z + (itx ? 7.0 : 12.5) },
     // Memoria: ranuras por delante del zócalo, con el módulo hacia el cristal.
-    ramZ: i => MB_REAR_Z + 13.9 + i * 1.02,
-    ramTopY: mbTopY - 1.5,
+    ramZ: i => MB_REAR_Z + (itx ? 13.9 + i * 1.02 : (mbComp?.specs.memSlots === 2 ? 19.2 : 18.3) + i * 0.93),
+    ramTopY: mbTopY - 0.7,
     ramLen: 13.3,
     slotY,
     cardY: i => slotY(i) + 0.6,                // la carta apoya 6 mm sobre el centro
     caseSlots,
-    m2Spots: m2Spots(mbComp, { slotY, boardSlots, topY: mbTopY, itx })
+    m2Spots: m2Spots(mbComp, { slotY, boardSlots, itx })
   };
 }
 
 /**
  * Sitio de cada ranura M.2: sobre la PCIe principal, en los huecos entre
- * ranuras PCIe, en vertical junto al chipset o, en Mini-ITX, en dos pisos.
+ * ranuras PCIe o, en Mini-ITX, en dos pisos. `z` es la del conector, que mira
+ * a los puertos: la unidad queda tumbada entre él y el borde trasero.
  */
-function m2Spots(mbComp, { slotY, boardSlots, topY, itx }) {
-  const z = MB_REAR_Z + 3.4;
+function m2Spots(mbComp, { slotY, boardSlots, itx }) {
+  const z = MB_REAR_Z + M2_Z;
   const count = mbComp ? mbComp.specs.m2Slots : 1;
   const used = new Set((mbComp?.specs.pcieSlots || []).map(s => s.index));
   const spots = [{ y: slotY(0) + 1.9, z, lift: 0 }];
@@ -123,7 +126,6 @@ function m2Spots(mbComp, { slotY, boardSlots, topY, itx }) {
     if (!used.has(i) && i - last >= 2) { spots.push({ y: slotY(i), z, lift: 0 }); last = i; }
   }
   if (itx) spots.push({ y: slotY(0) + 1.9, z, lift: 1.1 });
-  else spots.push({ y: topY - 15.4, z: MB_REAR_Z + 14.7, lift: 0, vertical: true });
   return spots.slice(0, count);
 }
 
@@ -248,7 +250,7 @@ export function planBuild(allItems) {
       case 'storage':
         if (s.kind === 'nvme') {
           seat(!!mb && index < L.m2Spots.length);
-          ctx.spot = L.m2Spots[index] || { y: L.slotY(0) + 1.9, z: MB_REAR_Z + 3.4, lift: 0 };
+          ctx.spot = L.m2Spots[index] || { y: L.slotY(0) + 1.9, z: MB_REAR_Z + M2_Z, lift: 0 };
         } else seat(!!box && index < (s.kind === 'hdd' ? box.specs.bays35 : box.specs.bays25));
         if (ctx.seat === 'table') ctx.index = 0;
         break;

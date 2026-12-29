@@ -140,6 +140,18 @@ test('Sin placa base, sus componentes esperan en la mesa; una fuente ATX no entr
   assert.equal(seats(['case-nr200', 'psu-v850sfx'])['psu-v850sfx#1'], 'ok');
 });
 
+test('La placa guarda las proporciones reales: módulos de 133 mm, zócalo centrado y memoria hacia el frontal', () => {
+  for (const mb of by('motherboard')) {
+    const { L, parts } = planBuild(items([mb.id])), g = createPart(parts[0].comp, L, parts[0].ctx);
+    assert.equal(L.ramLen, 13.3);
+    assert.ok(solids(g).every(b => b.max.y < L.mb.topY + 0.1), mb.name + ' por arriba');
+    if (mb.specs.formFactor === 'MiniITX') continue;
+    const from = z => z - L.mb.rearZ;          // medido en fotos a escala: 133 mm y de 186 a 214 mm
+    assert.ok(from(L.cpu.z) > 12 && from(L.cpu.z) < 13.5, mb.name);
+    assert.ok(from(L.ramZ(0)) > 18 && from(L.ramZ(mb.specs.memSlots - 1)) < 21.5, mb.name);
+  }
+});
+
 test('Dos módulos de RAM van en las ranuras 2 y 4 de una placa con cuatro', () => {
   const slots = planBuild(items(['mb-b650-tomahawk', 'ram-fury16-5600', 'ram-fury16-5600'])).parts.map(p => p.ctx.slot);
   assert.deepEqual(slots.slice(1), [1, 3]);

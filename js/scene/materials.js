@@ -79,6 +79,87 @@ export const pcbTexture = base => cache('pcb:' + base, () => makeTex(512, 512, (
   for (let i = 0; i < 30; i++) x.fillText('J' + (10 + Math.floor(r() * 80)), r() * w, r() * h);
 }));
 
+/**
+ * Cara de una placa base, dibujada en centímetros desde la esquina de los
+ * puertos: pistas, componentes diminutos, franjas decorativas y los rótulos que
+ * llevan las de verdad junto a cada conector.
+ * `labels`: { text, z, y, size, up } (`up` = girado, se lee de abajo arriba).
+ */
+export const boardTexture = (id, { w, h, base, stripes, labels, cpu, ram }) => cache('board:' + id, () => {
+  const CM = 44;
+  return makeTex(Math.round(w * CM), Math.round(h * CM), x => {
+    const r = rng('board' + id);
+    x.scale(CM, CM);
+    x.fillStyle = base; x.fillRect(0, 0, w, h);
+    x.lineCap = 'round'; x.lineJoin = 'round';
+    for (let i = 0; i < 420; i++) {                    // pistas en ángulos de 45°
+      x.strokeStyle = r() > 0.4 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.35)';
+      x.lineWidth = 0.02 + r() * 0.03;
+      let px = r() * w, py = r() * h;
+      x.beginPath(); x.moveTo(px, py);
+      for (let s = 0; s < 3; s++) {
+        const len = 0.3 + r() * 2, dir = Math.floor(r() * 8) * Math.PI / 4;
+        px += Math.cos(dir) * len; py += Math.sin(dir) * len;
+        x.lineTo(px, py);
+      }
+      x.stroke();
+    }
+    x.strokeStyle = 'rgba(255,255,255,0.09)'; x.lineWidth = 0.025;
+    for (let i = 0; i < 46; i++) {                     // mazo de pistas del procesador a la memoria
+      const y = cpu.y - 3.6 + i * 0.16;
+      x.beginPath(); x.moveTo(cpu.z + 2.6, y); x.lineTo(cpu.z + 3.5, y);
+      x.lineTo(cpu.z + 4.1, y + (i - 23) * 0.09); x.lineTo(ram, y + (i - 23) * 0.09); x.stroke();
+    }
+    if (stripes) {                                     // franjas claras en diagonal
+      x.strokeStyle = stripes;
+      for (const [z, y, len, width] of [[0.9, 17.6, 1.6, 0.34], [5.6, 16.4, 0.9, 0.3], [3.4, 21.6, 2.4, 0.5], [6.6, 19.8, 3.4, 0.55],
+        [8.6, 21.4, 2.2, 0.4], [12.2, 23.6, 1.5, 0.45], [16.6, 21.2, 2.4, 0.34], [19.6, 23.2, 3, 0.55], [22, 22.6, 2, 0.4],
+        [16.4, 13.6, 1.6, 0.3], [22.4, 11.4, 1.1, 0.3], [7.8, 1.6, 1.3, 0.2], [2.8, 14.2, 1, 0.26], [10.6, 26.6, 3.4, 0.55], [18, 28.6, 3, 0.45]]) {
+        x.lineWidth = width;
+        x.beginPath(); x.moveTo(z, y); x.lineTo(z + len * 0.7, y - len); x.stroke();
+      }
+    }
+    for (let i = 0; i < w * h * 1.5; i++) {            // resistencias y condensadores diminutos
+      const turn = r() > 0.5, a = 0.12 + r() * 0.1, b = a * 0.55, px = r() * w, py = r() * h, n = 1 + Math.floor(r() * 4);
+      for (let k = 0; k < n; k++) {
+        const u = px + (turn ? k * (b + 0.07) : 0), v = py + (turn ? 0 : k * (b + 0.07));
+        x.fillStyle = '#767b82'; x.fillRect(u, v, turn ? b : a, turn ? a : b);
+        x.fillStyle = r() > 0.45 ? '#66584a' : '#111316';
+        x.fillRect(u + (turn ? 0 : a * 0.25), v + (turn ? a * 0.25 : 0), turn ? b : a * 0.5, turn ? a * 0.5 : b);
+      }
+    }
+    for (let i = 0; i < w * h / 14; i++) {             // chips pequeños con sus patillas
+      const s = 0.3 + r() * 0.35, px = r() * w, py = r() * h;
+      x.fillStyle = '#8f959c';
+      for (let k = 0; k < 4; k++) x.fillRect(px - 0.06, py + s * (k + 0.25) / 4, s + 0.12, s * 0.12);
+      x.fillStyle = '#101215'; x.fillRect(px, py, s, s);
+      x.strokeStyle = 'rgba(255,255,255,0.4)'; x.lineWidth = 0.02; x.strokeRect(px - 0.12, py - 0.1, s + 0.24, s + 0.2);
+    }
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    for (const { text, z, y, size = 0.3, up, room = 99 } of labels) {
+      x.save();
+      x.translate(z, y);
+      if (up) x.rotate(-Math.PI / 2);
+      x.font = 'bold ' + size + 'px "Segoe UI", Arial, sans-serif';
+      const wide = Math.min(room, x.measureText(text).width);
+      x.fillStyle = base; x.fillRect(-wide / 2 - 0.08, -size * 0.6, wide + 0.16, size * 1.2);
+      x.fillStyle = '#e9ecef'; x.fillText(text, 0, 0, room);
+      x.restore();
+    }
+  }, { clamp: true });
+});
+
+/** Contactos de un zócalo vacío: dos campos de patillas con el hueco central. */
+export const socketTexture = pga => cache('socket:' + pga, () => makeTex(256, 256, (x, w, h) => {
+  x.fillStyle = pga ? '#23262b' : '#2b2a26'; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 40; i++) for (let j = 0; j < 40; j++) {
+    if (i > 14 && i < 25 && j > 14 && j < 25) continue;
+    x.fillStyle = pga ? '#07080a' : (i + j) % 2 ? '#a98f55' : '#6d5f3e';
+    x.fillRect(6 + i * 6.1, 6 + j * 6.1, 3.4, 3.4);
+  }
+  x.fillStyle = pga ? '#1b1e22' : '#1f1e1c'; x.fillRect(98, 98, 60, 60);
+}, { clamp: true }));
+
 /** Mapa de rugosidad de chapa cepillada: rayas finas en una dirección. */
 export const brushedRough = (rep = 3) => cache('brushed:' + rep, () => makeTex(256, 256, (x, w, h) => {
   const r = rng('brushed');
