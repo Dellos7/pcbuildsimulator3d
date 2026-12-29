@@ -7,6 +7,8 @@ import { CATEGORIES, CAT, COMPONENTS, BY_ID, KIT_BY_ID, PRICE_DATE, RAM_KITS, SP
 import { checkBuild, estimatePower, missingMainParts, totalPrice } from './compat.js';
 import { powerOn } from './power.js';
 import { createGuide } from './guide-view.js';
+import { LEVELS, describe, evaluate, parseChallengeFile, validateChallenge } from './challenge.js';
+import { CHALLENGES } from './data/challenges.js';
 import * as store from './store.js';
 import { initScene } from './scene/scene.js';
 import { drawScreen } from './scene/screen.js';
@@ -33,6 +35,7 @@ try { scene = initScene($('#canvas'), {
   scene = { render() {}, setSelected() {}, setExplode() {}, setHidden() {}, setPower() {}, setVideo() {}, resetCamera() {} };
 }
 
+let mode = 'free';           // 'learn', 'free' o 'challenge'
 let selectedUid = null;
 let looked = { cat: null, keys: [] };   // datos de las fichas que resalta el Modo Aprendizaje
 const unfolded = new Set();  // uid de las piezas montadas con la ficha desplegada
@@ -402,6 +405,7 @@ function runCheck(prediction) {
   lastCheck = { result, prediction, problems, levels: problems.map(() => 0) };
   store.addCheck({ at: new Date().toISOString(), prediction, errors: result.errors, warnings: result.warnings, aids: countAids(lastCheck.levels) });
   guide.checked(verdictOf(result));
+  renderChallenge();
   renderCheckSummary(result);
   openResult();
 }
@@ -421,6 +425,14 @@ function openResult() {
   v.append(el('small', null, (hit ? '🎯 Has acertado. ' : '🤔 No es lo que esperabas. ') + 'Tu predicción: «' + verdictName(prediction.verdict) + '».' +
     (hit || !problems.length ? '' : ' ¿Qué se te pudo pasar por alto?')));
   body.append(v);
+
+  const { challenge } = store.getBuild();
+  if (mode === 'challenge' && challenge) {
+    const results = evaluate(challenge, store.getBuild()), met = results.filter(r => r.ok).length, box = el('div', 'challenge-result');
+    box.append(el('h4', null, met === results.length ? '🏆 ¡Reto superado! Explica en «Mis decisiones» cómo lo has resuelto.' : 'El reto: cumples ' + met + ' de ' + results.length + ' requisitos'),
+      requirementList(challenge, results));
+    body.append(box);
+  }
 
   const report = el('div');
   if (problems.length) {
@@ -636,7 +648,7 @@ $('#btn-open').addEventListener('click', () => {
     const load = el('button', 'btn btn-primary btn-small', 'Abrir');
     load.addEventListener('click', () => {
       if (!store.loadNamed(s.name)) return toast('No se pudo abrir ese montaje.', 'warn');
-      modal.close();
+      modal.close(); followChallenge();
       toast('Montaje "' + s.name + '" cargado');
     });
     const del = el('button', 'btn btn-danger btn-small', 'Borrar');
@@ -677,7 +689,7 @@ $('#btn-import').addEventListener('click', () => {
     { label: 'Cancelar', onClick: close => close() },
     { label: 'Importar y sustituir', cls: 'btn-primary', onClick: close => {
       if (!draft) return;
-      store.replaceBuild(draft); close(); toast('Montaje importado. Revisa sus decisiones y comprueba la compatibilidad.');
+      store.replaceBuild(draft); close(); followChallenge(); toast('Montaje importado. Revisa sus decisiones y comprueba la compatibilidad.');
     } }
   ]);
   const importButton = $('#modal-foot').lastChild; importButton.disabled = true;
@@ -692,6 +704,7 @@ $('#btn-import').addEventListener('click', () => {
       if (currentRead !== readId || !modal.open || !input.isConnected) return;
       draft = candidate;
       status.textContent = candidate.items.length + ' elementos · ' + totalPrice(candidate).toLocaleString('es-ES') + ' €. Se conservarán las elecciones de vídeo, las explicaciones y ' + plural(candidate.checks.length, 'comprobación registrada', 'comprobaciones registradas') + '.';
+      if (candidate.challenge) status.textContent += ' Responde al reto «' + candidate.challenge.title + '»' + (candidate.challenge.student ? ', de ' + candidate.challenge.student : '') + '.';
       const preview = el('div', 'import-preview');
       const list = el('ul');
       candidate.items.forEach(i => list.append(el('li', null, BY_ID[i.compId].name)));
@@ -728,6 +741,7 @@ for (const id of ['video-source', 'video-port']) $('#' + id).addEventListener('c
 });
 
 $('#btn-reset').addEventListener('click', () => {
+  if (mode === 'challenge') return askChallengeReset();
   if (!store.getBuild().items.length && mode !== 'learn') return toast('El montaje ya está vacío', 'warn');
   const body = el('div');
   body.append(el('p', null, '¿Seguro que quieres quitar todas las piezas y empezar de nuevo? También se borran «Mis decisiones» y tus comprobaciones. ' +
@@ -745,6 +759,7 @@ $('#btn-help').addEventListener('click', () => {
     <div class="section-title">Modos</div>
     <ul>
       <li><b>🎓 Aprendizaje:</b> una guía te acompaña pieza a pieza. Explica para qué sirve cada una, te hace una pregunta y pone juntos los datos que tienes que comparar. Las piezas las eliges tú.</li>
+      <li><b>🏆 Retos:</b> encargos con condiciones y equipos averiados. Elige uno de la lista o abre el archivo que te den en clase. Si cumples los requisitos lo sabrás al comprobar; para entregarlo, pulsa <b>Exportar</b>.</li>
       <li><b>🔧 Libre:</b> montas por tu cuenta. Si pasas a Aprendizaje con un montaje a medias, podrás guardarlo antes de empezar la guía.</li>
     </ul>
     <div class="section-title">Cómo se usa</div>
@@ -787,7 +802,6 @@ $('#btn-help').addEventListener('click', () => {
 
 // ---------------------------------------------------------- modos de trabajo
 const MODE_KEY = 'pcsim3d.modo';
-let mode = 'free';
 const guide = createGuide($('#guide'), {
   getBuild: store.getBuild,
   focusCategory,
@@ -813,10 +827,10 @@ function focusCategory(cat, keys) {
 function setMode(id) {
   mode = id;
   try { localStorage.setItem(MODE_KEY, id); } catch { /* se elegirá otra vez la próxima vez */ }
-  $('#mode-learn').setAttribute('aria-pressed', id === 'learn');
-  $('#mode-free').setAttribute('aria-pressed', id === 'free');
-  $('#stage').classList.toggle('guided', id === 'learn');
+  for (const m of ['learn', 'free', 'challenge']) $('#mode-' + m).setAttribute('aria-pressed', id === m);
+  $('#stage').classList.toggle('guided', id !== 'free');
   guide.setActive(id === 'learn');
+  renderChallenge();
 }
 // Piezas que había al salir de la guía: si al volver son las mismas, se sigue sin preguntar.
 let leftWith = null;
@@ -824,27 +838,130 @@ const partList = () => store.getBuild().items.map(i => i.compId).join();
 
 function startGuide() { guide.restart(); store.clear(); setMode('learn'); }
 
-/** La guía empieza con la mesa vacía. Antes de quitar lo que hay, se ofrece guardarlo. */
+/** Antes de quitar lo que hay en la mesa, se ofrece guardarlo. */
 function askGuideStart(canContinue) {
+  askReplace('Empezar el Modo Aprendizaje', 'La guía empieza desde cero', startGuide,
+    canContinue && { label: 'Seguir la guía con este montaje', onClick: c => { c(); if (store.getBuild().challenge) store.dropChallenge(); setMode('learn'); } });
+}
+function askReplace(title, reason, start, other) {
   const body = el('div'), input = nameInput();
-  body.append(el('p', null, 'La guía empieza desde cero, y ahora tienes un montaje de ' + plural(store.getBuild().items.length, 'elemento', 'elementos') + '. Ponle un nombre si quieres guardarlo:'),
+  body.append(el('p', null, reason + ', y ahora tienes un montaje de ' + plural(store.getBuild().items.length, 'elemento', 'elementos') + '. Ponle un nombre si quieres guardarlo:'),
     input,
     el('p', 'hint-power', 'Se guardan también «Mis decisiones» y tus comprobaciones. Lo recuperas con «Abrir». Si empiezas sin guardar, se pierde.'));
-  openModal('Empezar el Modo Aprendizaje', body, [
+  openModal(title, body, [
     { label: 'Cancelar', onClick: c => c() },
-    ...(canContinue ? [{ label: 'Seguir la guía con este montaje', onClick: c => { c(); setMode('learn'); } }] : []),
-    { label: 'Empezar sin guardar', cls: 'btn-danger', onClick: c => { c(); startGuide(); } },
-    { label: 'Guardar y empezar', cls: 'btn-primary', onClick: () => saveBuildAs(input.value, startGuide) }
+    ...(other ? [other] : []),
+    { label: 'Empezar sin guardar', cls: 'btn-danger', onClick: c => { c(); start(); } },
+    { label: 'Guardar y empezar', cls: 'btn-primary', onClick: () => saveBuildAs(input.value, start) }
   ]);
   input.select();
 }
 
 $('#mode-learn').addEventListener('click', () => {
   if (mode === 'learn') return;
-  if (!store.getBuild().items.length || partList() === leftWith) setMode('learn'); else askGuideStart(guide.started());
+  const build = store.getBuild();
+  if (build.items.length && (build.challenge || partList() !== leftWith)) return askGuideStart(guide.started());
+  if (build.challenge) store.dropChallenge();
+  setMode('learn');
 });
-$('#mode-free').addEventListener('click', () => { if (mode === 'learn') { leftWith = partList(); setMode('free'); } });
-$('#btn-first').addEventListener('click', () => setMode('learn'));
+$('#mode-free').addEventListener('click', () => {
+  if (mode === 'learn') leftWith = partList();
+  if (mode !== 'free') setMode('free');
+});
+$('#mode-challenge').addEventListener('click', () => {
+  if (mode === 'learn') leftWith = partList();
+  if (mode !== 'challenge' && store.getBuild().challenge) setMode('challenge'); else if (mode !== 'challenge') openChallenges();
+});
+$('#btn-first').addEventListener('click', () => $('#mode-learn').click());
+
+// -------------------------------------------------------------------- retos
+let challengeFolded = false;
+
+/** Un montaje abierto o importado trae su reto, o ninguno. */
+function followChallenge() {
+  if (store.getBuild().challenge) setMode('challenge'); else if (mode === 'challenge') setMode('free');
+}
+
+/** Lista de requisitos. Sin resultados, sólo se leen: si se cumplen se sabe al comprobar. */
+function requirementList(challenge, results) {
+  const list = el('ul', 'challenge-list');
+  challenge.requirements.forEach((r, i) => {
+    const got = results?.[i], li = el('li', got ? (got.ok ? 'met' : 'unmet') : '', describe(r));
+    if (got) li.append(el('small', null, (got.ok ? 'Cumplido' : 'Sin cumplir') + '. Ahora: ' + got.now));
+    list.append(li);
+  });
+  return list;
+}
+
+const challengeInfo = c => [c.start ? '🔧 Avería' : '🛒 Montaje desde cero', c.level && LEVELS[c.level], c.student && 'Para: ' + c.student, c.code && 'Código: ' + c.code].filter(Boolean).join(' · ');
+
+function renderChallenge() {
+  const root = $('#challenge'), build = store.getBuild(), c = build.challenge;
+  root.hidden = mode !== 'challenge' || !c;
+  if (root.hidden) return;
+  root.classList.toggle('folded', challengeFolded);
+  const button = (cls, text, onClick) => { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', onClick); return b; };
+  const head = el('div', 'guide-head');
+  const fold = button('btn btn-ghost btn-small', challengeFolded ? '▾ Desplegar' : '▴ Plegar', () => { challengeFolded = !challengeFolded; renderChallenge(); });
+  fold.setAttribute('aria-expanded', !challengeFolded);
+  head.append(el('h2', 'guide-title', '🏆 ' + c.title), el('span', 'guide-count', challengeInfo(c)), fold);
+  const body = el('div', 'guide-body');
+  body.append(el('p', 'challenge-brief', c.brief), el('p', 'guide-sub', lastCheck ? 'Resultado de tu última comprobación:' : 'Requisitos. Sabrás si los cumples al comprobar el equipo:'),
+    requirementList(c, lastCheck && evaluate(c, build)));
+  const foot = el('div', 'guide-foot');
+  foot.append(button('btn btn-small', 'Cambiar de reto', openChallenges), el('span', 'guide-todo', 'Para entregarlo: «Exportar»'),
+    button('btn btn-primary btn-small', 'Comprobar', () => $('#btn-check').click()));
+  root.replaceChildren(head, ...(challengeFolded ? [] : [body, foot]));
+}
+
+function openChallenges() {
+  const body = el('div');
+  const list = el('div');
+  list.append(el('div', 'section-title', 'O elige uno de la lista'), el('p', null, 'Encargos y equipos averiados. Casi todos admiten más de una solución.'));
+  for (const c of CHALLENGES) {
+    const b = el('button', 'challenge-pick');
+    b.type = 'button';
+    b.append(el('b', null, c.title), el('br'), el('small', null, challengeInfo(c)));
+    b.addEventListener('click', () => openChallenge(validateChallenge(c)));
+    list.append(b);
+  }
+  const field = el('label', 'note-field', '¿Te han dado un archivo de reto? Ábrelo aquí:'), input = el('input'), error = el('p', 'challenge-error');
+  input.type = 'file'; input.accept = '.json,application/json';
+  error.setAttribute('role', 'alert');
+  input.addEventListener('change', async () => {
+    error.textContent = '';
+    const file = input.files[0]; if (!file) return;
+    try {
+      if (file.size > MAX_FILE_BYTES) throw new Error('El archivo supera los 128 KB.');
+      const challenge = parseChallengeFile(await file.text());
+      if (input.isConnected && modal.open) openChallenge(challenge);
+    } catch (e) { error.textContent = e.message; }
+  });
+  field.append(el('br'), input);
+  body.append(field, error, list);
+  openModal('🏆 Retos', body, [{ label: 'Cancelar', onClick: c => c() }]);
+}
+
+function openChallenge(c) {
+  const body = el('div');
+  body.append(el('p', 'spec-popup-sub', challengeInfo(c)), el('p', 'challenge-brief', c.brief), el('div', 'section-title', 'Requisitos'), requirementList(c));
+  if (c.start) body.append(el('p', 'hint-power', 'El equipo averiado aparecerá ya montado.'));
+  const start = () => { challengeFolded = false; store.startChallenge(c); setMode('challenge'); };
+  openModal(c.title, body, [
+    { label: '← Ver otros retos', onClick: openChallenges },
+    { label: 'Aceptar el reto', cls: 'btn-primary', onClick: close => {
+      if (store.getBuild().items.length) askReplace('Empezar el reto', c.start ? 'El reto trae su propio equipo' : 'El reto empieza desde cero', start); else { close(); start(); }
+    } }
+  ]);
+}
+
+function askChallengeReset() {
+  const c = store.getBuild().challenge;
+  openModal('Reiniciar el reto', el('p', null, (c.start ? '¿Volver al equipo averiado del principio?' : '¿Quitar todas las piezas y empezar el reto de nuevo?') + ' También se borran «Mis decisiones» y tus comprobaciones.'), [
+    { label: 'Cancelar', onClick: close => close() },
+    { label: 'Sí, reiniciar', cls: 'btn-danger', onClick: close => { store.startChallenge(c); close(); toast('Reto reiniciado'); } }
+  ]);
+}
 
 function openGuideEnd({ right, questions }) {
   const body = el('div'), list = el('ul');
@@ -886,6 +1003,7 @@ store.subscribe((build, change) => {
   $('#video-source').value = build.video.source;
   $('#video-port').value = build.video.port;
   guide.buildChanged();
+  renderChallenge();
   if (change.kind === 'video') { renderBuildList(build); scene.setVideo(build.video); return; }
   // Contadores del menú lateral
   for (const cat of CATEGORIES) {
@@ -910,4 +1028,7 @@ store.subscribe((build, change) => {
 
 const restored = store.restoreCurrent();
 if (!restored.ok) toast(restored.reason, 'warn');
-try { if (localStorage.getItem(MODE_KEY) === 'learn') setMode('learn'); } catch { /* modo Libre */ }
+try {
+  const last = localStorage.getItem(MODE_KEY);
+  if (last === 'learn' || last === 'challenge' && store.getBuild().challenge) setMode(last);
+} catch { /* modo Libre */ }

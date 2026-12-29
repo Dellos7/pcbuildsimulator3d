@@ -5,7 +5,8 @@ torre pieza a pieza y descubra qué componentes son compatibles entre sí.
 
 - **Para dar clase:** [guía docente](docs/teaching-guide.md), con actividades, evaluación y el
   solucionario de los síntomas de encendido.
-- **Para usarla:** [modos](#los-dos-modos) · [cómo funciona](#cómo-funciona) ·
+- **Para crear retos personalizados:** [instrucciones para el docente y para un agente de IA](docs/crear-retos.md).
+- **Para usarla:** [modos](#los-tres-modos) · [cómo funciona](#cómo-funciona) ·
   [qué se comprueba](#qué-se-comprueba-y-qué-no). La propia aplicación tiene un resumen en el botón **❓**.
 - **Para modificarla:** [archivos](#estructura-de-los-archivos) ·
   [añadir una pieza](#añadir-una-pieza-nueva) · [cambiar la guía](#cambiar-la-guía-del-modo-aprendizaje) ·
@@ -28,7 +29,7 @@ en `index.html`**: hace falta servirla desde un servidor web (aunque sea local).
 Hace falta un navegador actual con WebGL (aceleración gráfica). Sin él no se ve el 3D, pero
 siguen funcionando las fichas y la comprobación.
 
-## Los dos modos
+## Los tres modos
 
 Se cambian arriba, en cualquier momento. La guía empieza con la mesa vacía: si hay un montaje, al
 entrar en Aprendizaje se ofrece guardarlo con un nombre antes de quitarlo. Si se sale a Libre a mitad
@@ -42,6 +43,10 @@ elegir entre seguir con ellas o empezar de cero.
   **no elige piezas ni avisa si algo no encaja**: eso se descubre en el último paso. Para
   avanzar hay que acertar la pregunta, sin límite de intentos, y montar la pieza. En refrigeración,
   gráfica, ventiladores y sistema operativo, decidir si hacen falta es parte del ejercicio.
+- **🏆 Retos:** encargos con condiciones (presupuesto, uso, piezas obligatorias) y equipos averiados que hay que reparar.
+  Hay 9 en la lista y se pueden abrir otros desde un archivo, para dar uno distinto a cada alumno. Los requisitos se ven siempre,
+  pero sólo se sabe si se cumplen al pulsar **Comprobar**. El reto viaja dentro del JSON exportado, así que al
+  importar la entrega se ve qué se pedía. **Reiniciar** vuelve al equipo de partida.
 - **🔧 Libre:** el alumno monta por su cuenta, sin guía.
 
 El avance de la guía se guarda en el navegador, no en el JSON. En un ordenador compartido, pulsa
@@ -142,7 +147,7 @@ ranuras de una placa. Antes de una compra real hay que consultar la web de cada 
 ## Archivos y aprendizaje
 
 El JSON usa `format: "pcsim3d"`, `version: 1` y `build` con `items`, `video`,
-`notes` y `checks` (las últimas 50 comprobaciones). Sólo acepta IDs del catálogo y límites por categoría. Los UID, precios
+`notes`, `checks` (las últimas 50 comprobaciones) y, si responde a un reto, `challenge`. Sólo acepta IDs del catálogo y límites por categoría. Los UID, precios
 y especificaciones externos no se importan. Los guardados locales anteriores,
 que sólo tenían `items`, siguen siendo compatibles.
 
@@ -158,7 +163,7 @@ modificación o explicación breve en directo.
 
 La web no necesita Node para publicarse. Para las pruebas, usa Node.js 24 o superior:
 `npm test` (sin instalar dependencias). Se cubren JSON, persistencia, conexiones
-de pantalla, PCIe, combinaciones CPU/placa/RAM, los síntomas del encendido, el Modo Aprendizaje y el encaje físico: se construyen en 3D
+de pantalla, PCIe, combinaciones CPU/placa/RAM, los síntomas del encendido, el Modo Aprendizaje, que todos los retos incluidos tengan solución y el encaje físico: se construyen en 3D
 más de 800 montajes válidos y se comprueba que ninguna pieza atraviese a otra ni se
 salga de la caja, tanto montados como en la vista despiezada. GitHub Actions ejecuta las pruebas
 en cada push o pull request. La revisión visual WebGL se hace en navegador.
@@ -183,6 +188,9 @@ en cada push o pull request. La revisión visual WebGL se hace en navegador.
 | `js/data/lessons.js` | Textos del Modo Aprendizaje: explicaciones, preguntas y datos que se comparan. **Aquí se cambian o se añaden pasos.** |
 | `js/guide.js` | Lógica del Modo Aprendizaje: qué falta para avanzar, respuestas y tablas de comparación. |
 | `js/guide-view.js` | Panel del Modo Aprendizaje. |
+| `js/data/challenges.js` | Retos incluidos. **Aquí se añaden a la lista**, con una solución en `tests/challenge.test.js`. |
+| `js/challenge.js` | Formato de los retos, tipos de requisito y comprobación de cada uno. |
+| `tools/check-challenge.js` | Revisa un archivo de reto y su solución: `npm run reto -- reto.json solucion.json`. |
 | `js/main.js` | Interfaz: menús, lista, diálogos. |
 | `vendor/` | Three.js (licencia MIT), incluido para funcionar sin internet. |
 
@@ -207,7 +215,7 @@ prueba de encaje avisa si choca con algo.
 Un sistema operativo nuevo necesita además `logo`, con uno de los dibujos de
 `js/scene/screen.js`. Las CPU que Windows 11 no admite llevan `win11: false`.
 
-Al revisar los precios, cambia también `PRICE_DATE`. Pon `priceEst: true` en los estimados:
+Al revisar los precios, cambia también `PRICE_DATE` y ejecuta `npm test`: avisa si algún reto incluido ya no cabe en su presupuesto. Pon `priceEst: true` en los estimados:
 la app los muestra con «≈».
 
 Los kits de RAM están en `RAM_KITS`, al final del mismo archivo. Un kit solo es un atajo del

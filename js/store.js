@@ -47,6 +47,9 @@ export function replaceBuild(data) {
   build = { ...clean, items: clean.items.map(i => ({ uid: uid(), compId: i.compId })) };
   hidden.clear(); emit();
 }
+/** Empieza un reto (o lo reinicia) con su equipo de partida, si lo tiene. */
+export function startChallenge(challenge) { replaceBuild({ ...(challenge.start || { items: [] }), challenge }); }
+export function dropChallenge() { delete build.challenge; emit(); }
 export function replaceItems(items) { replaceBuild({ items }); }
 export function setVideo(video) { build.video = validateBuild({ ...build, video }).video; emit('video'); }
 export function setNotes(notes) { build.notes = validateBuild({ ...build, notes }).notes; emit('notes'); }

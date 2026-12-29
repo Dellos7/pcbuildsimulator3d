@@ -1,0 +1,20 @@
+{
+  "format": "pcsim3d-reto",
+  "version": 1,
+  "challenge": {
+    "code": "EJEMPLO-01",
+    "title": "Un equipo para editar los vídeos del club",
+    "student": "Equipo 3",
+    "level": 2,
+    "brief": "El club de baloncesto graba sus partidos y quiere editarlos. Ya ha comprado la caja y no la piensa cambiar.\n\nJustifica en «Mis decisiones» por qué has elegido ese procesador y no otro más barato.",
+    "requirements": [
+      { "type": "use", "id": "case-pop-air" },
+      { "type": "budget", "max": 1700 },
+      { "type": "spec", "cat": "cpu", "key": "cores", "op": "min", "value": 10 },
+      { "type": "total", "of": "ram", "min": 32 },
+      { "type": "total", "of": "storage", "min": 2000, "text": "Al menos 2 TB para guardar los partidos" },
+      { "type": "spec", "cat": "gpu", "key": "vramGb", "op": "min", "value": 8 },
+      { "type": "boots" }
+    ]
+  }
+}

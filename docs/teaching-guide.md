@@ -4,6 +4,8 @@
 
 - Empezar con el **Modo Aprendizaje**: 13 pasos con explicación, pregunta y comparación de
   datos. La guía no elige piezas ni avisa de los fallos, así que cada alumno acaba con un equipo distinto.
+- Resolver **retos**: encargos y averías de la lista, o un archivo distinto para cada alumno.
+  [Cómo crearlos con un agente de IA](crear-retos.md).
 - Montar primero y comprobar después, con explicaciones del motivo del error. No se
   puede comprobar hasta tener las seis piezas principales, así que no sirve ir probando
   pieza a pieza: antes hay que pensar un equipo completo.
@@ -29,7 +31,7 @@
   su JSON. Reiniciar borra también «Mis decisiones» y el historial.
 - **Entregas.** Pide el JSON exportado: incluye piezas, conexión, explicaciones y comprobaciones. No incluye
   las respuestas de la guía. Para revisarlo, usa **Importar**.
-- **Preparar un equipo averiado.** En modo Libre, monta el equipo con el fallo, no lo compruebes (el
+- **Preparar un equipo averiado.** Lo más completo es un [reto](crear-retos.md), que lleva enunciado y requisitos. Sin enunciado: en modo Libre, monta el equipo con el fallo, no lo compruebes (el
   historial viaja en el archivo y daría pistas) y pulsa **Exportar**. Reparte el JSON para que lo importen.
   Sirve de base el [ejemplo importable](example-build.json), que es compatible y no lleva sistema operativo:
   basta con cambiar una pieza.
@@ -45,7 +47,7 @@
    corrección mínima y justificar por qué no hace falta sustituir otras piezas.
    Con **⏻ Encender** se convierte en un caso de taller: anotar el síntoma, escribir al menos
    dos causas posibles, decir cómo descartar cada una y sólo entonces cambiar una pieza.
-3. **Retos diferentes.** Asignar uso, presupuesto orientativo, pantalla ya disponible
+3. **Retos diferentes.** Repartir un [archivo de reto](crear-retos.md) distinto a cada alumno o equipo. Asignar uso, presupuesto orientativo, pantalla ya disponible
    y una pieza obligatoria distintos. Por ejemplo, reutilizar una pantalla sólo VGA
    o construir un equipo sin tarjeta gráfica. La compatibilidad es una restricción;
    también debe explicar si el equipo responde al encargo.
@@ -109,8 +111,6 @@ la autoría intelectual ni detecta automáticamente IA. No está implementado aq
 
 ## Próximas mejoras propuestas (no implementadas)
 
-- Retos con presupuesto y restricciones, de una lista o en un archivo personalizado para cada
-  alumno, y una guía para generarlos con un agente de IA a partir de pocos datos.
 - Comparativa antes/después de corregir un error, para explicar la consecuencia.
 - Cableado interactivo y reconocimiento visual de los conectores.
 - Glosario contextual de socket, controlador de memoria, PCIe, TDP y señal de vídeo.

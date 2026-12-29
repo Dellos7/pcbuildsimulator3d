@@ -1,6 +1,7 @@
 // Formato portable: sólo referencias al catálogo, nunca código ni especificaciones externas.
 import { BY_ID, CAT } from './data/catalog.js';
 import { AIDS, VERDICTS, ZONES } from './learning.js';
+import { CHALLENGE_FORMAT, validateChallenge } from './challenge.js';
 
 export const VIDEO_PORTS = ['HDMI', 'DisplayPort', 'VGA', 'DVI-D'];
 export const MAX_FILE_BYTES = 128 * 1024;
@@ -50,12 +51,16 @@ export function validateBuild(data) {
   }
   const checks = data.checks === undefined ? [] : data.checks;
   if (!Array.isArray(checks) || checks.length > MAX_CHECKS) throw new Error('El registro de comprobaciones no es válido.');
-  return { items, video: { source: video.source, port: video.port }, notes: cleanNotes, checks: checks.map(validateCheck) };
+  const build = { items, video: { source: video.source, port: video.port }, notes: cleanNotes, checks: checks.map(validateCheck) };
+  // El reto viaja con el montaje: así la entrega lleva consigo lo que se pedía.
+  if (data.challenge !== undefined) build.challenge = validateChallenge(data.challenge);
+  return build;
 }
 export function parseBuildFile(text) {
   if (new TextEncoder().encode(text).length > MAX_FILE_BYTES) throw new Error('El archivo supera los 128 KB.');
   let data;
   try { data = JSON.parse(text); } catch { throw new Error('El archivo no contiene JSON válido.'); }
+  if (data?.format === CHALLENGE_FORMAT) throw new Error('Este archivo es un reto, no un montaje. Ábrelo desde «Retos».');
   if (!record(data) || data.format !== 'pcsim3d' || data.version !== 1) throw new Error('No es un archivo de montaje compatible (pcsim3d, versión 1).');
   return validateBuild(data.build);
 }
