@@ -6,6 +6,9 @@
 //   X → hacia el cristal. Bandeja en X = 0, circuito de la placa en X = 0,8.
 //   Y → altura. Y = 0 es el suelo de la caja.
 //   Z → profundidad. Z = 0 es la trasera (puertos) y Z = fondo, el frontal.
+// Estos tres ejes salen en espejo respecto a un PC real. La escena lo corrige
+// reflejando Z (MIRROR): abierta por el lateral izquierdo, como en el taller,
+// la torre tiene los puertos a la izquierda y el frontal a la derecha.
 //
 // Cada pieza acaba en uno de estos tres estados (ctx.seat):
 //   'ok'    → en su sitio.
@@ -18,6 +21,7 @@ import { BY_ID, adapterCables, keptCaseFans } from '../data/catalog.js';
 import { allocateExpansion } from '../data/connectivity.js';
 
 const DEFAULT_CASE = { w: 22, h: 45, d: 45 };
+export const MIRROR = [1, 1, -1];     // escala del grupo que contiene todas las piezas
 export const MB_PCB_X = 0.8;          // superficie de la placa base
 export const MB_REAR_Z = 1.6;         // borde trasero de la placa base
 const IO_RIGHT = 5.3;                 // borde del bloque de puertos traseros

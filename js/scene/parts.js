@@ -79,9 +79,19 @@ function bx(g, x, y, z, w, h, d, material, opts = {}) {
   return m;
 }
 
+/**
+ * La escena se dibuja reflejada (MIRROR, en placement.js). Invertir aquí la
+ * textura hace que los rótulos se lean al derecho una vez reflejados.
+ */
+function readable(geometry) {
+  const uv = geometry.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+  return geometry;
+}
+
 /** Caja recta con coordenadas de textura normales (para piezas texturizadas). */
 function tex(g, x, y, z, w, h, d, material, opts = {}) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+  const m = new THREE.Mesh(readable(new THREE.BoxGeometry(w, h, d)), material);
   m.position.set(x + w / 2, y + h / 2, z + d / 2);
   m.castShadow = opts.shadow !== false;
   m.receiveShadow = opts.shadow !== false;
@@ -131,6 +141,7 @@ const FACE = {
 /** Etiqueta / serigrafía pegada sobre una cara: da escala y "marca" a la pieza. */
 function decal(g, face, x, y, z, w, h, texture, opts = {}) {
   const geo = new THREE.PlaneGeometry(w, h);
+  if (!opts.upright) readable(geo);
   if (opts.rot) geo.rotateZ(opts.rot);        // el texto sigue el lado largo de la pieza
   const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
     map: texture, transparent: true, roughness: opts.rough ?? 0.75, metalness: opts.metal ?? 0,
@@ -205,7 +216,8 @@ function videoPort(g, type, x, y, z, upright = false) {
     plastic({ VGA: '#2f74cf', 'DVI-D': '#eef1f4' }[type] || '#0c0e12'));
   face.position.z = 0.14;
   port.add(face);
-  decal(port, '+z', 0, 0, 0.16, sw * 0.88, sh * 0.8, M.videoPinsTexture(type));
+  decal(port, '+z', 0, 0, 0.16, sw * 0.88, sh * 0.8, M.videoPinsTexture(type), { upright: true });
+  port.scale.x = -1;                             // la forma de cada conector no puede salir en espejo
   port.rotation.set(0, Math.PI, upright ? Math.PI / 2 : 0);
   port.position.set(x, y, z);
   port.userData.videoPort = type;
@@ -548,7 +560,7 @@ const builders = {
     bx(g, X, L.io.topY - L.io.h, 0.18, 4.4, L.io.h, ioDepth, plastic('#1b1f26'), { radius: 0.1 });
     decal(g, '-z', X + 2.2, L.io.centerY, 0.17, IO_WIDTH, L.io.h, M.rearIoTexture(s.wifi, s.videoPorts, L.io.h));
     for (const p of rearIoLayout(s.wifi, s.videoPorts, L.io.h).video) {
-      videoPort(g, p.type, X + IO_WIDTH - p.u, L.io.topY - p.v, 0.13, true);
+      videoPort(g, p.type, X + p.u, L.io.topY - p.v, 0.13, true);
     }
 
     // Zócalo del procesador: la diferencia entre AM4/AM5 y LGA se nota.
@@ -943,7 +955,7 @@ const builders = {
     const brW = 12, brH = s.slots > 1 ? 3.92 : 1.9, brX = MB_PCB_X + 6.3, brTop = slotY + 0.6;
     panel(g, 'z', [brX, brTop - brH / 2, 0.3], brW, brH, 0.12, alu('#9aa3ae', { rough: 0.4 }), [], 0.2);
     decal(g, '-z', brX, brTop - brH / 2, 0.23, brW, brH, M.gpuBracketTexture(s, brW, brH), { metal: 0.3, rough: 0.5 });
-    for (const p of gpuPortLayout(s, brW)) videoPort(g, p.type, brX + brW / 2 - p.u, brTop - p.v, 0.23);
+    for (const p of gpuPortLayout(s, brW)) videoPort(g, p.type, brX - brW / 2 + p.u, brTop - p.v, 0.23);
 
     // Conector de alimentación.
     if (s.power) {
@@ -1148,7 +1160,7 @@ const builders = {
     const picture = new THREE.CanvasTexture(canvas);
     picture.colorSpace = THREE.SRGBColorSpace;
     const label = c.specs.inches + '" · ' + c.specs.resolution + ' · ' + describePorts(c.specs.videoPorts);
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(width - 1.6, height - 1.6),
+    const screen = new THREE.Mesh(readable(new THREE.PlaneGeometry(width - 1.6, height - 1.6)),
       new THREE.MeshBasicMaterial({ map: picture, toneMapped: false }));
     FACE['+x'](screen);
     screen.position.set(x + 0.95, y, z);

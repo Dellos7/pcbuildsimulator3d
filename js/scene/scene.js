@@ -5,7 +5,7 @@
 
 import * as THREE from '../../vendor/three.module.min.js';
 import { OrbitControls } from '../../vendor/OrbitControls.js';
-import { planBuild } from './placement.js';
+import { MIRROR, planBuild } from './placement.js';
 import { arrangeTable, createPart, videoCable } from './parts.js';
 import { studioEnvironment } from './materials.js';
 
@@ -28,7 +28,7 @@ export function initScene(container, hooks = {}) {
   scene.environment = studioEnvironment(renderer);
 
   const camera = new THREE.PerspectiveCamera(42, 1, 0.5, 500);
-  const HOME = { pos: new THREE.Vector3(52, 30, 62), target: new THREE.Vector3(0, 2, 0) };
+  const HOME = { pos: new THREE.Vector3(52, 30, -62), target: new THREE.Vector3(0, 2, 0) };
   camera.position.copy(HOME.pos);
 
   const controls = new OrbitControls(camera, renderer.domElement);
@@ -41,7 +41,7 @@ export function initScene(container, hooks = {}) {
 
   scene.add(new THREE.HemisphereLight(0xffffff, 0xc4cede, 0.55));
   const key = new THREE.DirectionalLight(0xfff6ea, 1.6);
-  key.position.set(45, 62, 40);
+  key.position.set(45, 62, -40);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
   key.shadow.camera.near = 10;
@@ -53,10 +53,10 @@ export function initScene(container, hooks = {}) {
   key.shadow.camera.updateProjectionMatrix();
   scene.add(key);
   const fill = new THREE.DirectionalLight(0xe8f0ff, 0.45);
-  fill.position.set(-40, 25, -30);
+  fill.position.set(-40, 25, 30);
   scene.add(fill);
   const rim = new THREE.DirectionalLight(0xffffff, 0.35);
-  rim.position.set(-10, 18, 55);
+  rim.position.set(-10, 18, -55);
   scene.add(rim);
 
   // Suelo y rejilla de referencia.
@@ -70,7 +70,9 @@ export function initScene(container, hooks = {}) {
   grid.position.y = 0;
   scene.add(grid);
 
+  // Las piezas se calculan en espejo; aquí quedan como en un PC real.
   const rig = new THREE.Group();
+  rig.scale.fromArray(MIRROR);
   scene.add(rig);
 
   // Resplandor del RGB dentro de la torre. Siempre está en la escena, con
@@ -119,7 +121,7 @@ export function initScene(container, hooks = {}) {
     for (const g of parts) rig.add(g);
 
     // Centramos el montaje sobre el origen para que la órbita sea cómoda.
-    rig.position.set(-(L.caseX0 + L.box.w / 2), 0, -L.box.d / 2);
+    rig.position.set(-(L.caseX0 + L.box.w / 2), 0, -MIRROR[2] * L.box.d / 2);
     rig.userData.centerY = L.box.h / 2;
     setVideo(build.video);
     applyExplode();
@@ -134,15 +136,17 @@ export function initScene(container, hooks = {}) {
     const of = cat => parts.find(g => g.userData.cat === cat) || null;
     const monitor = of('monitor');
     if (!monitor || !source || !port) return;
-    // Se calcula con las piezas en su sitio, sin despiece ni centrado.
+    // Se calcula con las piezas en su sitio, sin despiece, centrado ni espejo.
     const from = of(source), ends = [from, monitor].filter(Boolean), at = ends.map(g => g.position.clone());
     const home = rig.position.clone();
     rig.position.set(0, 0, 0);
+    rig.scale.set(1, 1, 1);
     ends.forEach(g => g.position.copy(g.userData.base));
     rig.updateMatrixWorld(true);
     link = { group: videoCable(from, monitor, port, layout), ends };
     ends.forEach((g, i) => g.position.copy(at[i]));
     rig.position.copy(home);
+    rig.scale.fromArray(MIRROR);
     rig.add(link.group);
     showLink();
   }
@@ -208,7 +212,7 @@ export function initScene(container, hooks = {}) {
     const vertical = THREE.MathUtils.degToRad(camera.fov / 2);
     const horizontal = Math.atan(Math.tan(vertical) * camera.aspect);
     const distance = Math.max(35, sphere.radius / Math.sin(Math.min(vertical, horizontal)) * 1.12);
-    const direction = preserveDirection ? camera.position.clone().sub(controls.target).normalize() : new THREE.Vector3(1.5, 0.35, 1).normalize();
+    const direction = preserveDirection ? camera.position.clone().sub(controls.target).normalize() : new THREE.Vector3(1.5, 0.35, -1).normalize();
     HOME.target.copy(sphere.center);
     HOME.pos.copy(sphere.center).addScaledVector(direction, distance);
     controls.maxDistance = Math.max(180, distance * 2);

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as THREE from '../vendor/three.module.min.js';
 import { COMPONENTS } from '../js/data/catalog.js';
 import { checkBuild } from '../js/compat.js';
-import { planBuild } from '../js/scene/placement.js';
+import { MIRROR, planBuild } from '../js/scene/placement.js';
 import { VIDEO_PORT_SIZE, rearIoLayout } from '../js/scene/ports.js';
 
 // Las texturas se dibujan en un canvas; aquí sólo interesa la geometría.
@@ -233,4 +233,38 @@ test('El cable de la pantalla llega a su puerto sin atravesar la torre, o se que
   assert.deepEqual(wire(base, 'motherboard', 'VGA').plugged, [true, false], 'la pantalla no tiene VGA');
   assert.deepEqual(wire(base, 'motherboard', 'DVI-D').plugged, [false, false]);
   assert.deepEqual(wire(base, 'gpu', 'HDMI').plugged, [false, true], 'no hay gráfica');
+});
+
+test('La torre no sale en espejo: puertos a la izquierda, memoria a la derecha y rótulos legibles', () => {
+  const ids = ['case-h5flow', 'mb-b650-tomahawk', 'cpu', 'ram', 'gpu-4060', 'monitor-hdmi']
+    .map(id => id.length > 3 ? id : by(id)[0].id);
+  const { L, parts } = planBuild(items(ids)), rig = new THREE.Group();
+  rig.scale.fromArray(MIRROR);
+  rig.add(...parts.map(({ comp, ctx }) => createPart(comp, L, ctx)));
+  rig.updateMatrixWorld(true);
+  // Mirando por el cristal, hacia −X y con Y arriba, la derecha es −Z.
+  const right = cat => {
+    const g = rig.children[parts.findIndex(p => p.comp.cat === cat)];
+    return -new THREE.Box3().setFromObject(g).getCenter(new THREE.Vector3()).z;
+  };
+  let io = 0;
+  rig.children[1].traverse(o => { if (o.userData.videoPort) io = -o.getWorldPosition(new THREE.Vector3()).z; });
+  assert.ok(io < right('cpu') && right('cpu') < right('ram') && right('ram') < right('monitor'));
+
+  // Un rótulo se lee si, visto de frente, su textura avanza a la derecha y hacia arriba.
+  const reversed = [], corner = new THREE.Vector3();
+  let checked = 0;
+  rig.traverse(o => {
+    if (o.geometry?.type !== 'PlaneGeometry' || !o.material.map) return;
+    const { position, uv, normal } = o.geometry.attributes;
+    const at = i => corner.fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld).clone();
+    const a = at(1).sub(at(0)), b = at(2).sub(at(0));
+    const du = i => uv.getX(i) - uv.getX(0), dv = i => uv.getY(i) - uv.getY(0);
+    const facing = new THREE.Vector3().fromBufferAttribute(normal, 0)
+      .applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(o.matrixWorld));
+    checked++;
+    if (a.cross(b).dot(facing) * (du(1) * dv(2) - du(2) * dv(1)) <= 0) reversed.push(o.parent.userData.videoPort || o.id);
+  });
+  assert.ok(checked > 8);
+  assert.deepEqual(reversed, []);
 });
