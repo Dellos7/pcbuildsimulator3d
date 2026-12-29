@@ -22,6 +22,18 @@
 - Justificar el uso del equipo, las decisiones y las correcciones en «Mis decisiones».
 - Conservar piezas, conexión y explicaciones en el navegador o en JSON.
 
+## Preparar la clase
+
+- **Ordenadores compartidos.** Los montajes y el avance de la guía se guardan en el navegador. Al
+  empezar, el alumno siguiente debe pulsar **Reiniciar** en Modo Aprendizaje; al terminar, cada uno exporta
+  su JSON. Reiniciar borra también «Mis decisiones» y el historial.
+- **Entregas.** Pide el JSON exportado: incluye piezas, conexión, explicaciones y comprobaciones. No incluye
+  las respuestas de la guía. Para revisarlo, usa **Importar**.
+- **Preparar un equipo averiado.** En modo Libre, monta el equipo con el fallo, no lo compruebes (el
+  historial viaja en el archivo y daría pistas) y pulsa **Exportar**. Reparte el JSON para que lo importen.
+  Sirve de base el [ejemplo importable](example-build.json), que es compatible y no lleva sistema operativo:
+  basta con cambiar una pieza.
+
 ## Actividades recomendadas
 
 0. **Primera sesión con la guía.** Completar el Modo Aprendizaje y anotar, en la página
@@ -56,6 +68,26 @@ El historial de comprobaciones sirve para conversar, no para poner nota directam
 las ayudas o los fallos al predecir restan, el alumnado dejará de pedirlas y de arriesgar.
 Es más útil fijarse en la evolución, por ejemplo si cada vez necesita menos ayuda. El
 historial se vacía al reiniciar el montaje y, como el resto del JSON, se puede editar.
+
+## Solucionario: síntomas de «Encender»
+
+Para el docente: la aplicación nunca dice estas causas. Si hay varias averías, se ve el primer síntoma
+que corresponda en esta tabla, y al corregirla puede aparecer otro.
+
+| Síntoma | Causas posibles |
+|---|---|
+| No puedes llegar a encenderlo | Algo no encaja o no tiene sitio: socket, tipo o número de módulos de RAM, anclaje o altura del disipador, radiador, placa, gráfica, fuente, bahías, ranuras M.2 o PCIe, ventiladores |
+| Enciende, pero no hay imagen (la CPU no recibe corriente) | Faltan conectores EPS |
+| Se apaga a los pocos segundos | La CPU no tiene refrigeración |
+| Enciende, pero no puedes ver nada | No hay pantalla |
+| Enciende, pero no hay imagen (resto de causas) | Gráfica sin alimentar, nadie genera la imagen, cable sin conectar o que no coincide, pantalla enchufada a la placa con una CPU sin gráfica, demasiada RAM para la placa, CPU que no admite esa memoria |
+| Enciende, pero no carga nada | No hay sistema operativo |
+| El sistema operativo se niega a instalarse | Windows 11 con un procesador no admitido |
+| Arranca y se apaga de golpe | Potencia insuficiente |
+| Arranca, pero falta algo | Faltan puertos SATA o su alimentación |
+
+Un equipo que arranca puede tener avisos: módulos distintos, fuente justa, disipador escaso… Eso sólo se ve
+en «Comprobar compatibilidad».
 
 ## JSON, copia e IA
 

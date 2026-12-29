@@ -2,7 +2,8 @@
 // Textos del Modo Aprendizaje. Todo lo que lee el alumnado está aquí: se puede
 // cambiar una explicación o una pregunta sin tocar nada más.
 //
-// Cada paso:
+// El orden de la lista es el orden de la guía. Cada paso:
+//   id        nombre interno, sin repetir; icon y name, lo que se ve arriba
 //   cat       categoría del catálogo que se abre (los pasos sin pieza no la llevan)
 //   optional  true si se puede seguir sin montar nada
 //   why       para qué sirve; byUse añade una frase según el uso elegido
@@ -11,6 +12,8 @@
 //   compare   filas de datos para contrastar: [título, [[categoría, dato], …]]
 //             '#count', '#total' y '#power' son cálculos (ver js/guide.js)
 //   think     qué hay que pensar con esa tabla. Nunca se dice si está bien.
+//   link      true si además hay que elegir la conexión de la pantalla
+//   final     true sólo en el último paso: comprobar y encender
 // ---------------------------------------------------------------------------
 
 export const USES = [

@@ -730,7 +730,7 @@ for (const id of ['video-source', 'video-port']) $('#' + id).addEventListener('c
 $('#btn-reset').addEventListener('click', () => {
   if (!store.getBuild().items.length && mode !== 'learn') return toast('El montaje ya está vacío', 'warn');
   const body = el('div');
-  body.append(el('p', null, '¿Seguro que quieres quitar todas las piezas y empezar de nuevo? ' +
+  body.append(el('p', null, '¿Seguro que quieres quitar todas las piezas y empezar de nuevo? También se borran «Mis decisiones» y tus comprobaciones. ' +
     'Los montajes que hayas guardado con un nombre no se borran.' + (mode === 'learn' ? ' La guía también volverá al primer paso.' : '')));
   openModal('Reiniciar el montaje', body, [
     { label: 'Cancelar', onClick: c => c() },
@@ -751,14 +751,16 @@ $('#btn-help').addEventListener('click', () => {
     <ul>
       <li>Abre una categoría del menú de la izquierda y pulsa <b>Ver características</b> para leer las especificaciones de cada pieza.</li>
       <li><b>Arrastra</b> la pieza al centro (o pulsa <b>+</b>) para montarla.</li>
-      <li>Gira la vista arrastrando con el ratón, acerca con la rueda y mueve con el botón derecho.</li>
+      <li>Gira la vista arrastrando con el ratón, acerca con la rueda y mueve con el botón derecho. En pantalla táctil, gira con un dedo y acerca con dos. <b>Centrar vista</b> vuelve al principio.</li>
       <li>Pincha una pieza en el 3D o en la lista de la derecha para resaltarla; con la <b>✕</b> la quitas.</li>
       <li>En la lista de la derecha también tienes <b>Ver características</b>: abre varias fichas a la vez para comparar las piezas que has montado.</li>
       <li>Con <b>⤢ Ampliar</b> ves la ficha en grande, en el centro de la pantalla.</li>
+      <li>Con <b>👁</b> escondes una pieza del 3D sin desmontarla, para ver lo que tapa.</li>
       <li>Usa el control <b>Vista despiezada</b> para separar las piezas y ver dónde va cada una.</li>
       <li>Cuando creas que el montaje está bien, pulsa <b>Comprobar compatibilidad</b>. Sólo funciona cuando ya están todas las piezas principales.</li>
       <li>Primero <b>predices</b> el resultado. Después sabrás cuántos problemas hay, y en cada uno puedes pedir la <b>zona</b>, una <b>pista</b> o la <b>explicación</b>.</li>
       <li>Pulsa <b>⏻ Encender</b> para ver qué haría el ordenador. Te enseña el síntoma, como en un taller: la causa la buscas tú.</li>
+      <li>Si montas una pantalla, elige debajo de la lista dónde la enchufas y con qué cable.</li>
       <li>El <b>sistema operativo</b> es opcional y suma al precio si la licencia es de pago. Sin él, el equipo enciende pero no carga nada.</li>
       <li>Fíjate en el 3D: una pieza que queda levantada o sobre la mesa te está diciendo algo.</li>
     </ul>
@@ -767,15 +769,19 @@ $('#btn-help').addEventListener('click', () => {
       <li>Socket del procesador y de la placa base.</li>
       <li>Tipo de memoria (DDR3/DDR4/DDR5), número de ranuras y velocidad máxima.</li>
       <li>Formato de la placa (ATX, MicroATX, Mini-ITX) y de la fuente frente a la caja.</li>
-      <li>Longitud de la tarjeta gráfica y altura del disipador frente al espacio de la caja.</li>
+      <li>Tamaño de la tarjeta gráfica, del disipador y del radiador frente al espacio de la caja.</li>
+      <li>Que el procesador tenga refrigeración, que se pueda sujetar a la placa y que sea suficiente.</li>
       <li>Potencia y conectores de la fuente de alimentación.</li>
-      <li>Ranuras M.2, puertos SATA, bahías de disco y de 5,25", huecos de ventilador…</li>
+      <li>Ranuras M.2 y PCIe, puertos SATA, bahías de disco y de 5,25", huecos de ventilador…</li>
       <li>Si el equipo tendrá salida de vídeo (gráfica dedicada o integrada en la CPU).</li>
       <li>Si el cable elegido coincide con la salida de vídeo y con la entrada de la pantalla. Las salidas de la placa necesitan una CPU con gráfica integrada.</li>
+      <li>Si el sistema operativo admite el procesador.</li>
     </ul>
     <p><b>Importante:</b> el simulador <u>no avisa</u> mientras montas. Primero razona tú si las piezas
     encajan y después comprueba el resultado. Equivocarse al predecir no resta: sirve para ver qué te faltaba por mirar.</p>
-    <p>Usa <b>Mis decisiones</b> para justificar lo que haces. <b>Exportar</b> e <b>Importar</b> permiten llevar piezas, conexión, explicaciones y comprobaciones en un archivo JSON.</p>`;
+    <p>Usa <b>Mis decisiones</b> para justificar lo que haces. <b>Exportar</b> e <b>Importar</b> permiten llevar piezas, conexión, explicaciones y comprobaciones en un archivo JSON.</p>
+    <p><b>Guardar</b> conserva el montaje sólo en este navegador: si vas a cambiar de ordenador o a entregarlo, expórtalo.
+    <b>Reiniciar</b> borra las piezas, tus decisiones y las comprobaciones, pero no lo que hayas guardado con un nombre.</p>`;
   openModal('Cómo funciona el simulador', body, [{ label: 'Entendido', cls: 'btn-primary', onClick: c => c() }]);
 });
 

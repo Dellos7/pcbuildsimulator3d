@@ -3,17 +3,30 @@
 Aplicación web para que el alumnado de ESO y Bachillerato monte un ordenador de
 torre pieza a pieza y descubra qué componentes son compatibles entre sí.
 
+- **Para dar clase:** [guía docente](docs/teaching-guide.md), con actividades, evaluación y el
+  solucionario de los síntomas de encendido.
+- **Para usarla:** [modos](#los-dos-modos) · [cómo funciona](#cómo-funciona) ·
+  [qué se comprueba](#qué-se-comprueba-y-qué-no). La propia aplicación tiene un resumen en el botón **❓**.
+- **Para modificarla:** [archivos](#estructura-de-los-archivos) ·
+  [añadir una pieza](#añadir-una-pieza-nueva) · [cambiar la guía](#cambiar-la-guía-del-modo-aprendizaje) ·
+  [añadir una regla](#añadir-una-regla-de-compatibilidad).
+
 ## Cómo se ejecuta
 
 La aplicación usa módulos de JavaScript, así que **no funciona haciendo doble clic
 en `index.html`**: hace falta servirla desde un servidor web (aunque sea local).
 
 - **Windows:** doble clic en `abrir-simulador.cmd`. Levanta un servidor local y abre
-  el navegador. Para cerrarlo, cierra la ventana negra.
+  el navegador en `http://localhost:8000/`. Necesita Python o Node.js instalado; con Node.js, la primera vez
+  descarga el servidor de internet. Si el navegador se adelanta y no carga, recarga la página. Para
+  cerrarlo, cierra la ventana negra.
 - **Visual Studio Code:** abre la carpeta y usa la extensión *Live Server*.
 - **Publicarlo para clase:** sube toda la carpeta a cualquier hosting estático
   (GitHub Pages, Netlify, el Moodle del centro…). No necesita servidor con PHP ni
   base de datos, ni conexión a internet una vez cargada.
+
+Hace falta un navegador actual con WebGL (aceleración gráfica). Sin él no se ve el 3D, pero
+siguen funcionando las fichas y la comprobación.
 
 ## Los dos modos
 
@@ -48,6 +61,9 @@ El avance de la guía se guarda en el navegador, no en el JSON. En un ordenador 
   fuente o los puertos del panel trasero de la placa. Los conectores
   de vídeo de la placa y de la gráfica se distinguen por su forma (HDMI, DisplayPort,
   VGA y DVI-D), además de por el rótulo.
+- **Mover la vista:** arrastrar gira, la rueda acerca y el botón derecho desplaza; en pantalla
+  táctil, un dedo gira y dos acercan o desplazan. Abajo, **Vista despiezada** separa las piezas para
+  ver dónde va cada una y **Centrar vista** vuelve al encuadre inicial.
 - **Derecha:** las piezas montadas. Al pinchar una, se resalta en el 3D; con el 👁 se
   esconde del dibujo sin desmontarla (útil para quitar la caja o la gráfica de en medio
   y ver lo que hay detrás), y con la ✕ se quita del todo.
@@ -57,6 +73,8 @@ El avance de la guía se guarda en el navegador, no en el JSON. En un ordenador 
   pantalla: es cómodo para leerla o para comentarla en el proyector.
   En el 3D también se puede pinchar directamente sobre una pieza aunque esté dentro de
   la torre: la caja no se lleva el clic.
+  Arriba se ve el total de piezas, el precio y el consumo estimado. Un «≈» delante del precio indica que
+  alguno es estimado.
 - **Lo que no encaja se ve, pero no se dice:** una CPU de otro socket o una RAM de otra
   generación quedan levantadas sobre su conector, y lo que no tiene sitio (sin ranura
   libre, sin bahía, una fuente de otro formato…) se queda en la mesa junto a la torre.
@@ -81,7 +99,10 @@ El avance de la guía se guarda en el navegador, no en el JSON. En un ordenador 
   aparecen su logotipo y su nombre en la pantalla. Windows 11 no se instala en
   procesadores demasiado antiguos; Linux, sí.
 - **Guardar / Abrir / Reiniciar:** los montajes se guardan con nombre en el propio
-  navegador (localStorage). Además, el montaje en curso se recupera al recargar.
+  navegador (localStorage). Además, el montaje en curso se recupera al recargar. Reiniciar borra
+  las piezas, «Mis decisiones» y el historial de comprobaciones, pero no los montajes guardados con nombre.
+  Lo guardado sólo existe en ese navegador y ese ordenador, y se pierde si se borran los datos de
+  navegación: para llevarlo a otro sitio o entregarlo, hay que exportarlo.
 - **Monitor:** añade una pantalla y elige la salida (placa o gráfica) y el cable
   en el panel derecho. El cable se dibuja de un puerto al otro, por detrás de la torre; si uno
   de los dos no tiene ese conector, el enchufe queda suelto en la mesa. Se comparan HDMI, DisplayPort, D-SUB/VGA y DVI-D. Las
@@ -96,6 +117,27 @@ El avance de la guía se guarda en el navegador, no en el JSON. En un ordenador 
   actual; un archivo estructuralmente válido puede contener incompatibilidades.
 - En móvil, la escena, el catálogo y el montaje se organizan en vertical. La cámara
   ajusta el encuadre al monitor, al despiece y al tamaño de la pantalla.
+
+## Qué se comprueba y qué no
+
+Una **incompatibilidad** impide montar el equipo o que funcione. Un **aviso** señala algo mejorable.
+
+| Zona | Incompatibilidades | Avisos |
+|---|---|---|
+| Procesador y placa | Socket | Overclock sin chipset adecuado, placa básica con una CPU de mucho consumo |
+| Memoria RAM | Generación DDR, mezcla de generaciones, ranuras, capacidad máxima | Velocidad mayor que la admitida, módulos distintos, un solo módulo o número impar, poca capacidad |
+| Refrigeración | CPU sin refrigeración, anclaje del disipador, demasiados ventiladores | Disipador insuficiente, módulos de RAM demasiado altos, caja sin ventiladores |
+| Espacio en la caja | Formato de placa y de fuente, longitud y grosor de la gráfica, altura del disipador, radiador, bahías | |
+| Alimentación | Potencia, conectores PCIe, EPS y SATA | Potencia justa, fuente sin certificar |
+| Discos y ranuras | Ranuras M.2 y PCIe, puertos SATA | Ranura con menos líneas que las que usa la tarjeta |
+| Pantalla | Nadie genera la imagen, el cable no coincide en los dos extremos | Falta la pantalla o su conexión |
+| Sistema operativo | Procesador no admitido por Windows 11 | |
+
+La potencia recomendada es el consumo estimado más un 40 % de margen.
+
+**No se comprueba:** BIOS, TPM ni arranque seguro; RAM y disco mínimos del sistema operativo;
+adaptadores; resolución y frecuencia que alcanza cada cable o gráfica; recursos que comparten las
+ranuras de una placa. Antes de una compra real hay que consultar la web de cada fabricante.
 
 ## Archivos y aprendizaje
 
@@ -116,8 +158,8 @@ modificación o explicación breve en directo.
 
 La web no necesita Node para publicarse. Para las pruebas, usa Node.js 24 o superior:
 `npm test` (sin instalar dependencias). Se cubren JSON, persistencia, conexiones
-de pantalla, PCIe, combinaciones CPU/placa/RAM, los síntomas del encendido y el encaje físico: se construyen en 3D
-más de 500 montajes válidos y se comprueba que ninguna pieza atraviese a otra ni se
+de pantalla, PCIe, combinaciones CPU/placa/RAM, los síntomas del encendido, el Modo Aprendizaje y el encaje físico: se construyen en 3D
+más de 800 montajes válidos y se comprueba que ninguna pieza atraviese a otra ni se
 salga de la caja, tanto montados como en la vista despiezada. GitHub Actions ejecuta las pruebas
 en cada push o pull request. La revisión visual WebGL se hace en navegador.
 
@@ -158,7 +200,7 @@ Otros campos opcionales: en las cajas, `psuPos` (`'top'` o `'front'`; si no se p
 fuente va abajo), `includedFans` (tamaños en mm de los ventiladores de serie),
 `maxGpuLenRad` (longitud de GPU con radiador delante) y `maxGpuSlots` (grosor de GPU); en
 las gráficas, `power.adapter` (cables de 8 pines que necesita su adaptador a 12VHPWR; 4 si
-no se indica); en los disipadores, `towers: 2` si es de doble torre y `stock: true` si
+no se indica); en los disipadores, `ramClearance` (mm libres sobre las ranuras de RAM), `towers: 2` si es de doble torre y `stock: true` si
 es el que el fabricante regala con la CPU. Tras añadir una pieza, ejecuta `npm test`: la
 prueba de encaje avisa si choca con algo.
 
@@ -170,3 +212,22 @@ la app los muestra con «≈».
 
 Los kits de RAM están en `RAM_KITS`, al final del mismo archivo. Un kit solo es un atajo del
 menú: añade sus dos módulos, que ocupan dos ranuras y se guardan en el JSON por separado.
+
+### Cambiar la guía del Modo Aprendizaje
+
+Todos los textos están en `js/data/lessons.js`; su cabecera explica cada campo. Se puede retocar una
+explicación o una pregunta sin tocar nada más. Para añadir un paso, copia uno, dale un `id` propio y
+colócalo donde corresponda: el orden de la lista es el de la guía, y el paso `final` debe quedar el último.
+Los avances guardados en el navegador se guían por la posición, así que tras añadir o quitar pasos conviene
+**Reiniciar** la guía. `npm test` comprueba que cada pregunta tenga una sola respuesta correcta y que los datos
+citados existan en las fichas.
+
+### Añadir una regla de compatibilidad
+
+1. Escribe la regla en `js/compat.js`, con un título, el porqué y las piezas implicadas.
+2. En `js/learning.js`, comprueba que el título tenga zona (`zoneOf`) y una pista (`learningHint`).
+3. Si es una incompatibilidad, añade su título al síntoma que provoca en `CAUSES`, en `js/power.js`.
+
+Los pasos 2 y 3 se apoyan en el título: si lo cambias, revisa los tres archivos. `npm test` avisa de los olvidos.
+Si la regla afecta al uso, actualiza también la tabla «Qué se comprueba y qué no», la ayuda del botón ❓
+(`js/main.js`) y el solucionario de la guía docente.
