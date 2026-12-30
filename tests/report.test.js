@@ -53,6 +53,19 @@ test('Sin imagen, los documentos no la mencionan', () => {
   assert.doesNotMatch(latin(reportToOdt(r, null)), /montaje\.jpg|undefined/);
 });
 
+test('El autor y la fecha van en las propiedades de los dos archivos', () => {
+  const r = createReport(build, { author: ' Ana <Núñez> & Co ' }, new Date(2026, 11, 30, 9, 5, 7));
+  const odt = Buffer.from(reportToOdt(r, null)).toString('utf8'), pdf = latin(reportToPdf(r, null));
+  const name = 'Ana &lt;Núñez&gt; &amp; Co';
+  for (const tag of ['meta:initial-creator', 'dc:creator']) assert.ok(odt.includes('<' + tag + '>' + name + '</' + tag + '>'), tag);
+  assert.ok(odt.includes('meta:name="Preparado por" meta:value-type="string">' + name + '<'));
+  assert.ok(odt.includes('<meta:creation-date>2026-12-30T09:05:07<') && odt.includes('>2026-12-30 09:05:07<'));
+  const author = pdf.match(/\/Author <FEFF([0-9a-f]+)>/)[1];
+  assert.equal(author.match(/.{4}/g).map(u => String.fromCharCode(parseInt(u, 16))).join(''), 'Ana <Núñez> & Co');
+  assert.ok(pdf.includes('/CreationDate (D:20261230090507)'));
+  assert.doesNotMatch(latin(reportToPdf(createReport(build), null)) + latin(reportToOdt(createReport(build), null)), /\/Author|initial-creator|undefined/);
+});
+
 test('El .odt empieza por su tipo, sin comprimir, como exige el formato', () => {
   assert.equal(latin(reportToOdt(createReport(build), image)).slice(30, 77), 'mimetypeapplication/vnd.oasis.opendocument.text');
   assert.equal(Buffer.from(zip([['a', new TextEncoder().encode('123456789')]])).readUInt32LE(14), 0xCBF43926);

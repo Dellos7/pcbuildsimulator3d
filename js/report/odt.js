@@ -112,7 +112,12 @@ export function reportToOdt(report, image) {
     '</office:styles><office:automatic-styles><style:page-layout style:name="A4"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" style:print-orientation="portrait" fo:margin-top="1.6cm" fo:margin-bottom="1.3cm" fo:margin-left="2cm" fo:margin-right="2cm"/>' +
     '<style:footer-style><style:header-footer-properties fo:min-height="0.8cm" fo:margin-top="0.4cm"/></style:footer-style></style:page-layout></office:automatic-styles>' +
     '<office:master-styles><style:master-page style:name="Standard" style:page-layout-name="A4"><style:footer><text:p text:style-name="Footer">' + esc(report.title) + '  ·  Página <text:page-number text:select-page="current">1</text:page-number> de <text:page-count>1</text:page-count></text:p></style:footer></style:master-page></office:master-styles></office:document-styles>';
-  const meta = XML + '<office:document-meta ' + NS + ' office:version="1.3"><office:meta><dc:title>' + esc(report.title) + '</dc:title><dc:language>es-ES</dc:language></office:meta></office:document-meta>';
+  // Word cambia la fecha de creación al guardar, y el autor se puede sustituir desde el programa.
+  // Los campos propios (user-defined) sobreviven en Word y en LibreOffice, así que los datos van en los dos sitios.
+  const own = (name, value) => '<meta:user-defined meta:name="' + name + '" meta:value-type="string">' + esc(value) + '</meta:user-defined>';
+  const meta = XML + '<office:document-meta ' + NS + ' office:version="1.3"><office:meta><dc:title>' + esc(report.title) + '</dc:title><dc:language>es-ES</dc:language><meta:creation-date>' + report.created + '</meta:creation-date>' +
+    (report.author ? '<meta:initial-creator>' + esc(report.author) + '</meta:initial-creator><dc:creator>' + esc(report.author) + '</dc:creator>' + own('Preparado por', report.author) : '') +
+    own('Informe creado', report.created.replace('T', ' ')) + '</office:meta></office:document-meta>';
   const entries = [['/', 'application/vnd.oasis.opendocument.text'], ['content.xml', 'text/xml'], ['styles.xml', 'text/xml'], ['meta.xml', 'text/xml'], ...(image ? [['Pictures/montaje.jpg', 'image/jpeg']] : [])];
   const manifest = XML + '<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3">' +
     entries.map(([path, type]) => '<manifest:file-entry manifest:full-path="' + path + '" manifest:media-type="' + type + '"/>').join('') + '</manifest:manifest>';

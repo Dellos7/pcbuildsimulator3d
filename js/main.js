@@ -273,12 +273,6 @@ function renderBuildList(build) {
       sheet.append(...specSheet(comp, unfolded.has(item.uid), open => {
         if (open) unfolded.add(item.uid); else unfolded.delete(item.uid);
       }));
-      if (cat.id === 'motherboard') {
-        const know = el('button', 'card-more', '🔎 Conoce tu placa');
-        know.title = 'Ver qué es cada parte de la placa y ponerte a prueba';
-        know.addEventListener('click', openBoard);
-        sheet.prepend(know);
-      }
       // Leer o copiar un dato de la ficha no debe seleccionar la pieza en el 3D.
       sheet.addEventListener('click', ev => ev.stopPropagation());
       row.append(txt);
@@ -717,7 +711,7 @@ $('#btn-report').addEventListener('click', () => {
     box.append(input); fields.append(box); return input;
   };
   const title = field('Título', challenge ? challenge.title : 'Ordenador a medida');
-  const author = field('Preparado por (opcional)', reportNames.author || challenge?.student || '');
+  const author = field('Preparado por (obligatorio)', reportNames.author || challenge?.student || '', { required: true, placeholder: 'Tu nombre y apellidos' });
   const client = field('Para (opcional)', reportNames.client, { placeholder: 'Cliente o destinatario' });
   const labour = field('Mano de obra, en € (opcional)', '', { type: 'number', min: 0, max: 9999, step: '0.01', placeholder: '0' });
   body.append(fields, el('div', 'section-title', 'Qué incluye'), el('p', null, 'La imagen y el presupuesto van siempre. Además:'));
@@ -733,7 +727,9 @@ $('#btn-report').addEventListener('click', () => {
   if (!lastCheck) body.append(el('p', 'hint-power', 'No has comprobado este montaje. En el informe constará como «Sin comprobar».'));
 
   const save = (extension, type, make) => {
-    if (!labour.checkValidity()) return labour.reportValidity();
+    author.value = author.value.trim();    // sólo espacios no vale como nombre
+    const wrong = [author, labour].find(input => !input.checkValidity());
+    if (wrong) return wrong.reportValidity();
     reportNames.author = author.value; reportNames.client = client.value;
     try {
       const report = createReport(build, { title: title.value, author: author.value, client: client.value, labour: labour.value,
@@ -844,7 +840,7 @@ $('#btn-help').addEventListener('click', () => {
       <li>Pincha una pieza en el 3D o en la lista de la derecha para resaltarla; con la <b>✕</b> la quitas.</li>
       <li>En la lista de la derecha también tienes <b>Ver características</b>: abre varias fichas a la vez para comparar las piezas que has montado.</li>
       <li>Con <b>⤢ Ampliar</b> ves la ficha en grande, en el centro de la pantalla.</li>
-      <li>Con <b>🔎 Conoce tu placa</b>, en la lista de la derecha, ves qué es cada parte de la placa que has montado y puedes ponerte a prueba.</li>
+      <li>Con <b>🔎 Conoce tu placa</b>, debajo del 3D, ves qué es cada parte de la placa que has montado y puedes ponerte a prueba.</li>
       <li>Con <b>👁</b> escondes una pieza del 3D sin desmontarla, para ver lo que tapa.</li>
       <li>Usa el control <b>Vista despiezada</b> para separar las piezas y ver dónde va cada una.</li>
       <li>Cuando creas que el montaje está bien, pulsa <b>Comprobar compatibilidad</b>. Sólo funciona cuando ya están todas las piezas principales.</li>
@@ -1056,6 +1052,7 @@ function openGuideEnd({ right, questions }) {
 // -------------------------------------------------------------- vista 3D
 $('#explode').addEventListener('input', ev => scene.setExplode(parseFloat(ev.target.value)));
 $('#btn-camera').addEventListener('click', () => scene.resetCamera());
+$('#btn-board').addEventListener('click', openBoard);
 
 // ==========================================================================
 // Arranque
@@ -1093,6 +1090,7 @@ store.subscribe((build, change) => {
   $('#total-price').textContent = formatPrice(totalPrice(build), build.items.some(i => BY_ID[i.compId].priceEst));
   $('#total-watts').textContent = estimatePower(build).total + ' W';
   $('#empty-hint').hidden = build.items.length > 0;
+  $('#btn-board').hidden = !build.items.some(i => BY_ID[i.compId].cat === 'motherboard');
 
   if (selectedUid && !build.items.some(i => i.uid === selectedUid)) selectedUid = null;
   if (!build.items.length) { flagged = new Set(); $('#check-summary').hidden = true; }

@@ -34,6 +34,12 @@
   su JSON. Reiniciar borra también «Mis decisiones» y el historial.
 - **Entregas.** Pide el JSON exportado: incluye piezas, conexión, explicaciones y comprobaciones. No incluye
   las respuestas de la guía. Para revisarlo, usa **Importar**.
+- **De quién es un informe.** El nombre de «Preparado por» y la fecha y hora de creación van también en las propiedades del archivo, donde
+  no se ven al leerlo. Si alguien cambia el nombre visible de un .odt ajeno, el original suele seguir dentro. Para verlos:
+  en LibreOffice, *Archivo → Propiedades* (*Descripción* y *Propiedades personalizadas*); en Word, *Archivo → Información*;
+  en un lector de PDF, *Propiedades del documento*. Es un indicio, no una prueba: se pueden cambiar, se pierden al copiar el
+  contenido a otro documento y no delatan a quien importa el montaje de otro y hace su propio informe. Conviene avisar al
+  alumnado de que el archivo guarda su nombre.
 - **Preparar un equipo averiado.** Lo más completo es un [reto](crear-retos.md), que lleva enunciado y requisitos. Sin enunciado: en modo Libre, monta el equipo con el fallo, no lo compruebes (el
   historial viaja en el archivo y daría pistas) y pulsa **Exportar**. Reparte el JSON para que lo importen.
   Sirve de base el [ejemplo importable](example-build.json), que es compatible y no lleva sistema operativo:

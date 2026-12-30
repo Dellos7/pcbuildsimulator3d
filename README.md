@@ -69,12 +69,12 @@ El avance de la guía se guarda en el navegador, no en el JSON. En un ordenador 
 - **Mover la vista:** arrastrar gira, la rueda acerca y el botón derecho desplaza; en pantalla
   táctil, un dedo gira y dos acercan o desplazan. Abajo, **Vista despiezada** separa las piezas para
   ver dónde va cada una y **Centrar vista** vuelve al encuadre inicial.
+  **🔎 Conoce tu placa** aparece ahí al montar una, y también en el paso «Placa base» de la guía. La enseña
+  sola y de frente con sus partes numeradas: para qué sirve cada una, qué se conecta y qué conviene saber.
+  *Ponte a prueba* pide encontrarlas en la placa o reconocerlas. No guarda la puntuación.
 - **Derecha:** las piezas montadas. Al pinchar una, se resalta en el 3D; con el 👁 se
   esconde del dibujo sin desmontarla (útil para quitar la caja o la gráfica de en medio
   y ver lo que hay detrás), y con la ✕ se quita del todo.
-  **🔎 Conoce tu placa**, en la ficha de la placa montada y en el paso «Placa base» de la guía, la enseña
-  sola y de frente con sus partes numeradas: para qué sirve cada una, qué se conecta y qué conviene saber.
-  *Ponte a prueba* pide encontrarlas en la placa o reconocerlas. No guarda la puntuación.
   **Ver características** despliega la ficha completa de cada pieza montada; se pueden
   dejar varias abiertas para compararlas (por ejemplo, la CPU con la placa base).
   **⤢ Ampliar**, también en el catálogo, muestra la ficha en grande en el centro de la
@@ -119,7 +119,8 @@ El avance de la guía se guarda en el navegador, no en el JSON. En un ordenador 
 - **Mis decisiones:** el alumno escribe sus explicaciones y ve el historial de sus
   comprobaciones: qué predijo, qué salió y cuántas ayudas pidió. Se conserva con el montaje.
 - **📄 Informe y presupuesto:** crea un documento con la imagen del equipo, las piezas con su precio, el total con el IVA
-  desglosado y, si se quiere, mano de obra, características, «Mis decisiones» y los requisitos del reto. Se descarga en **PDF** o en
+  desglosado y, si se quiere, mano de obra, características, «Mis decisiones» y los requisitos del reto. Hay que escribir quién lo ha preparado: ese nombre y la
+  fecha quedan también en las propiedades del archivo ([para qué sirve](docs/teaching-guide.md#preparar-la-clase)). Se descarga en **PDF** o en
   **.odt**, que se edita con LibreOffice, Word o Google Docs. Se genera en el propio navegador, sin enviar nada a internet. No desvela
   fallos: sin comprobar, la compatibilidad figura como «Sin comprobar». No se puede importar: para entregar el montaje, usa **Exportar**.
 - **Exportar / Importar:** intercambia JSON con piezas, conexión, explicaciones y

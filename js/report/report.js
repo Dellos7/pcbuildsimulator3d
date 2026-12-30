@@ -10,6 +10,8 @@ export const NOTE_TITLES = {
   reasoning: 'Por qué se han elegido estas piezas',
   correction: 'Problemas encontrados y cómo se han resuelto'
 };
+/** Fecha y hora del ordenador, «2026-12-30T10:05:00», para los metadatos de los documentos. */
+const localStamp = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
 export const money = n => n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' }) + ' €';
 const clean = v => String(v ?? '').trim();
 
@@ -52,6 +54,9 @@ export function createReport(build, options = {}, now = new Date()) {
     title: clean(options.title) || 'Ordenador a medida',
     kicker: 'Informe y presupuesto',
     date: now.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' }),
+    // No se ven en la página: van en las propiedades del archivo (autor y fecha de creación).
+    author: clean(options.author),
+    created: localStamp(now),
     people: [['Preparado por', clean(options.author)], ['Para', clean(options.client)]].filter(([, v]) => v),
     tiles: [['Total', money(total)], ['Piezas', String(pieces)], ['Consumo estimado', estimatePower(build).total + ' W'],
       // Sólo lo que ya se sabe al pulsar «Comprobar»: el informe no debe descubrir fallos.

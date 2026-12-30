@@ -189,7 +189,8 @@ export function reportToPdf(report, image) {
   add('');
   add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
   add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
-  add('<< /Title ' + hex(report.title) + ' /Creator (Simulador de montaje de PC) >>');
+  add('<< /Title ' + hex(report.title) + (report.author ? ' /Author ' + hex(report.author) : '') +
+    ' /CreationDate (D:' + report.created.replace(/\D/g, '') + ') /Creator (Simulador de montaje de PC) >>');
   const im = image && add(stream('/Type /XObject /Subtype /Image /Width ' + image.width + ' /Height ' + image.height + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode', image.binary));
   const kids = pages.map(p => {
     const content = add(stream('', p.join('\n')));

@@ -259,7 +259,7 @@ h2, h3 { margin: 0; font-size: 15px; letter-spacing: -.01em; }
 .stage.dragover .drop-overlay { display: grid; }
 
 .viewbar {
-  position: absolute; left: 12px; bottom: 12px; display: flex; align-items: center; gap: 10px;
+  position: absolute; left: 12px; bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 7px 10px; max-width: calc(100% - 24px);
   background: rgba(255,255,255,.94); border: 1px solid var(--line); border-radius: 10px;
   padding: 7px 11px; box-shadow: var(--shadow);
 }
@@ -451,6 +451,9 @@ table.power tr.total td { border-top: 2px solid var(--line); border-bottom: 0; f
   .brand small { display: none; }
 }
 @media (max-width: 1400px) {
+  .viewbar { gap: 6px; padding: 7px 8px; }
+  .viewbar .btn { padding-inline: 7px; }
+  .viewctl input { width: 72px; }
   .brand { flex-shrink: 0; }
   .brand small { display: none; }
   .actions { gap: 5px; }
@@ -523,7 +526,7 @@ table.power tr.total td { border-top: 2px solid var(--line); border-bottom: 0; f
   .guide-todo { order: 1; flex: 1 0 100%; text-align: left; }
   .panel-left { grid-column: 1; grid-row: 2; height: 400px; }
   .panel-right { grid-column: 1; grid-row: 3; }
-  .viewbar { flex-wrap: wrap; gap: 6px; max-width: calc(100% - 20px); }
+  .viewbar .btn { padding: 5px; font-size: 12px; }
   .modal-foot { flex-wrap: wrap; }
   .board-view { grid-template-columns: minmax(0, 1fr); }
   .board-side { height: auto; }
